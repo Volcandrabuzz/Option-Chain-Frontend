@@ -2,6 +2,7 @@
  * API Client for V4 Strategy Rule Monitor & EMA Telemetry.
  * Interacts with /api/paper-trading endpoints (signal-only mode).
  */
+import { buildApiUrl } from '../context/AuthContext';
 
 export type V4RuleId = 'R01' | 'R02' | 'R03' | 'R04' | 'R05' | 'R06' | 'R07' | 'R08' | 'R09' | 'R10' | 'R11';
 export type V4DecisionAction = 'NONE' | 'HOLD' | 'ENTER' | 'EXIT';
@@ -136,7 +137,7 @@ export interface StrategyConfig {
 export const fetchPaperTradingStatus = async (
   index?: string
 ): Promise<{ success: boolean; status: EngineStatus }> => {
-  const url = new URL('/api/paper-trading/status', window.location.origin);
+  const url = new URL(buildApiUrl('/api/paper-trading/status'));
   if (index) url.searchParams.set('index', index);
   const res = await fetch(url.toString());
   if (!res.ok) throw new Error(`Status fetch failed: ${res.status}`);
@@ -147,7 +148,7 @@ export const sendPaperTradingControl = async (
   action: string,
   payload: Record<string, any> = {}
 ): Promise<any> => {
-  const res = await fetch('/api/paper-trading/control', {
+  const res = await fetch(buildApiUrl('/api/paper-trading/control'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, ...payload })
@@ -159,7 +160,7 @@ export const sendPaperTradingControl = async (
 export const fetchPaperTradingConfig = async (
   index?: string
 ): Promise<{ success: boolean; config: StrategyConfig }> => {
-  const url = new URL('/api/paper-trading/config', window.location.origin);
+  const url = new URL(buildApiUrl('/api/paper-trading/config'));
   if (index) url.searchParams.set('index', index);
   const res = await fetch(url.toString());
   if (!res.ok) throw new Error(`Config fetch failed: ${res.status}`);
@@ -169,7 +170,7 @@ export const fetchPaperTradingConfig = async (
 export const updatePaperTradingConfig = async (
   updates: Partial<StrategyConfig>
 ): Promise<{ success: boolean; config: StrategyConfig }> => {
-  const res = await fetch('/api/paper-trading/config', {
+  const res = await fetch(buildApiUrl('/api/paper-trading/config'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(updates)
@@ -248,7 +249,7 @@ export interface SignalAuditResponse {
 }
 
 export const fetchAllIndicesStatus = async (): Promise<AllIndicesResponse> => {
-  const res = await fetch('/api/paper-trading/all-indices');
+  const res = await fetch(buildApiUrl('/api/paper-trading/all-indices'));
   if (!res.ok) throw new Error(`All indices status failed: ${res.status}`);
   return res.json();
 };
@@ -257,15 +258,18 @@ export const fetchEmaCandles = async (
   index: string = 'NIFTY',
   timeframe: string = '5m'
 ): Promise<EmaCandlesResponse> => {
-  const res = await fetch(
-    `/api/paper-trading/ema-candles?index=${encodeURIComponent(index)}&timeframe=${encodeURIComponent(timeframe)}`
-  );
+  const url = new URL(buildApiUrl('/api/paper-trading/ema-candles'));
+  url.searchParams.set('index', index);
+  url.searchParams.set('timeframe', timeframe);
+  const res = await fetch(url.toString());
   if (!res.ok) throw new Error(`EMA candles failed: ${res.status}`);
   return res.json();
 };
 
 export const fetchEmaDiagnostics = async (index: string = 'NIFTY'): Promise<EmaDiagnosticsResponse> => {
-  const res = await fetch(`/api/paper-trading/ema-diagnostics?index=${encodeURIComponent(index)}`);
+  const url = new URL(buildApiUrl('/api/paper-trading/ema-diagnostics'));
+  url.searchParams.set('index', index);
+  const res = await fetch(url.toString());
   if (!res.ok) throw new Error(`EMA diagnostics failed: ${res.status}`);
   return res.json();
 };
@@ -274,7 +278,10 @@ export const fetchSignalAudit = async (
   index: string = 'NIFTY',
   limit: number = 20
 ): Promise<SignalAuditResponse> => {
-  const res = await fetch(`/api/paper-trading/signal-audit?index=${encodeURIComponent(index)}&limit=${limit}`);
+  const url = new URL(buildApiUrl('/api/paper-trading/signal-audit'));
+  url.searchParams.set('index', index);
+  url.searchParams.set('limit', String(limit));
+  const res = await fetch(url.toString());
   if (!res.ok) throw new Error(`Signal audit failed: ${res.status}`);
   return res.json();
 };

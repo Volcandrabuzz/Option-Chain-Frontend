@@ -2,6 +2,7 @@
  * Analytics API Client for F&O Multi-Strike Dashboard.
  * Interacts with /api/analytics endpoints.
  */
+import { buildApiUrl } from '../context/AuthContext';
 
 export interface OptionMetrics {
   ltp: number;
@@ -116,13 +117,13 @@ export interface FiltersResponse {
 }
 
 export const fetchFilters = async (): Promise<FiltersResponse> => {
-  const res = await fetch('/api/analytics/filters');
+  const res = await fetch(buildApiUrl('/api/analytics/filters'));
   if (!res.ok) throw new Error(`Filters fetch failed with status ${res.status}`);
   return res.json();
 };
 
 export const fetchAllStrikes = async (index: string, expiry?: string): Promise<AllStrikesResponse> => {
-  const url = new URL('/api/analytics/all-strikes', window.location.origin);
+  const url = new URL(buildApiUrl('/api/analytics/all-strikes'));
   url.searchParams.set('index', index);
   if (expiry) url.searchParams.set('expiry', expiry);
 
@@ -141,7 +142,7 @@ export const fetchStrikeAnalysis = async (
   expiry?: string,
   timeframe: string = '5m'
 ): Promise<StrikeAnalysisResponse> => {
-  const url = new URL('/api/analytics/strike-analysis', window.location.origin);
+  const url = new URL(buildApiUrl('/api/analytics/strike-analysis'));
   url.searchParams.set('index', index);
   url.searchParams.set('strike', String(strike));
   url.searchParams.set('side', side);
@@ -164,7 +165,7 @@ export const fetchMultiStrike = async (
   timeframe: string = '5m',
   signal?: AbortSignal
 ): Promise<MultiStrikeResponse> => {
-  const url = new URL('/api/analytics/multi-strike', window.location.origin);
+  const url = new URL(buildApiUrl('/api/analytics/multi-strike'));
   url.searchParams.set('index', index);
   url.searchParams.set('strikes', strikes.join(','));
   url.searchParams.set('side', side);
