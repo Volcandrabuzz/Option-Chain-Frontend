@@ -19,9 +19,17 @@ function jwtDecode<T = any>(token: string): T {
   }
 }
 
-const SERVER_URL = typeof window !== 'undefined' && window.location.origin.includes('localhost')
-  ? 'http://localhost:5000'
-  : '';
+const ENV_API_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const SERVER_URL = ENV_API_URL || (
+  typeof window !== 'undefined' && window.location.origin.includes('localhost')
+    ? 'http://localhost:5000'
+    : ''
+);
+
+function buildApiUrl(path: string): string {
+  const base = SERVER_URL || (typeof window !== 'undefined' ? window.location.origin : '');
+  return new URL(path, base).toString();
+}
 
 interface User {
   id: string;
@@ -252,5 +260,5 @@ export function useAuth(): AuthContextType {
   return context;
 }
 
-export { api, SERVER_URL };
+export { api, SERVER_URL, buildApiUrl };
 export default AuthContext;
