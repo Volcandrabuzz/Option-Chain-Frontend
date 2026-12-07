@@ -1650,7 +1650,7 @@ function Dashboard() {
                     <div className="space-y-0.5 text-xs">
                       <div className="flex justify-between">
                         <span className="text-gray-300">IV:</span>
-                        <span className="font-semibold text-blue-300">{greeks.iv.toFixed(2)}%</span>
+                        <span className="font-semibold text-blue-300">{greeks.iv > 0 ? `${greeks.iv.toFixed(2)}%` : '—'}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Δ:</span>
@@ -1748,7 +1748,7 @@ function Dashboard() {
                     <div className="space-y-0.5 text-xs">
                       <div className="flex justify-between">
                         <span className="text-gray-300">IV:</span>
-                        <span className="font-semibold text-blue-300">{greeks.iv.toFixed(2)}%</span>
+                        <span className="font-semibold text-blue-300">{greeks.iv > 0 ? `${greeks.iv.toFixed(2)}%` : '—'}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Δ:</span>
