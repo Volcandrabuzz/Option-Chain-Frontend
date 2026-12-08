@@ -945,42 +945,92 @@ function Dashboard() {
   };
 
 
+  const alignSeries = (arr: number[] | undefined, targetLen: number): number[] => {
+    if (!arr || arr.length === 0 || targetLen <= 0) return [];
+    if (arr.length === targetLen) return arr;
+    if (arr.length > targetLen) return arr.slice(0, targetLen);
+    const lastVal = arr[arr.length - 1];
+    const padded = [...arr];
+    while (padded.length < targetLen) {
+      padded.push(lastVal);
+    }
+    return padded;
+  };
+
   const chartData = useMemo(() => {
     const validData = data.filter(item =>
       item &&
       typeof item.pe_change === 'number' && !isNaN(item.pe_change) &&
       typeof item.ce_change === 'number' && !isNaN(item.ce_change)
     );
+    const targetLen = validData.length;
+    const datasets: any[] = [
+      {
+        label: 'PE Change',
+        data: validData.map(item => item.pe_change),
+        borderColor: '#10B981',
+        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+        borderWidth: 2,
+        fill: false,
+        tension: 0,
+        pointRadius: targetLen === 1 ? 4 : 0,
+        pointHoverRadius: 4,
+        spanGaps: true,
+        yAxisID: 'y',
+      },
+      {
+        label: 'CE Change',
+        data: validData.map(item => item.ce_change),
+        borderColor: '#EF4444',
+        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+        borderWidth: 2,
+        fill: false,
+        tension: 0,
+        pointRadius: targetLen === 1 ? 4 : 0,
+        pointHoverRadius: 4,
+        spanGaps: true,
+        yAxisID: 'y',
+      },
+    ];
+
+    if (underlyingArray.length > 0 && targetLen > 0) {
+      datasets.push({
+        label: 'Underlying Diff',
+        data: alignSeries(underlyingArray, targetLen),
+        borderColor: '#FFFFFF',
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        borderWidth: 2,
+        fill: false,
+        tension: 0,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        spanGaps: true,
+        yAxisID: 'y1',
+      });
+    }
+
+    if (futuresDiffArray.length > 0 && targetLen > 0) {
+      datasets.push({
+        label: 'Futures Diff',
+        data: alignSeries(futuresDiffArray, targetLen),
+        borderColor: '#FCD34D',
+        backgroundColor: 'rgba(252, 211, 77, 0.1)',
+        borderWidth: 2,
+        borderDash: [5, 3],
+        fill: false,
+        tension: 0,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        spanGaps: true,
+        yAxisID: 'y1',
+      });
+    }
+
     return {
       labels: validData.map(item => formatTimestamp(item.timestamp)),
-      datasets: [
-        {
-          label: 'PE Change',
-          data: validData.map(item => item.pe_change),
-          borderColor: '#10B981',
-          backgroundColor: 'rgba(16, 185, 129, 0.1)',
-          borderWidth: 2,
-          fill: false,
-          tension: 0,
-          pointRadius: validData.length === 1 ? 4 : 0,
-          pointHoverRadius: 4,
-          spanGaps: true,
-        },
-        {
-          label: 'CE Change',
-          data: validData.map(item => item.ce_change),
-          borderColor: '#EF4444',
-          backgroundColor: 'rgba(239, 68, 68, 0.1)',
-          borderWidth: 2,
-          fill: false,
-          tension: 0,
-          pointRadius: validData.length === 1 ? 4 : 0,
-          pointHoverRadius: 4,
-          spanGaps: true,
-        },
-      ],
+      datasets,
     };
-  }, [data]);
+  }, [data, underlyingArray, futuresDiffArray]);
 
   const strikeChartData = useMemo(() => {
     const datasets: any[] = [];
@@ -988,20 +1038,9 @@ function Dashboard() {
     let peColorIndex = 0;
 
     const targetLen = timestamps.length;
-    const alignArray = (arr: number[] | undefined) => {
-      if (!arr || arr.length === 0) return [];
-      if (arr.length === targetLen) return arr;
-      if (arr.length > targetLen) return arr.slice(0, targetLen);
-      const lastVal = arr[arr.length - 1];
-      const padded = [...arr];
-      while (padded.length < targetLen) {
-        padded.push(lastVal);
-      }
-      return padded;
-    };
 
     if (underlyingArray.length > 0) {
-      const aligned = alignArray(underlyingArray);
+      const aligned = alignSeries(underlyingArray, targetLen);
       datasets.push({
         label: 'Underlying Diff',
         data: aligned.map(val => val / 5),
@@ -1019,7 +1058,7 @@ function Dashboard() {
     }
 
     if (futuresDiffArray.length > 0) {
-      const aligned = alignArray(futuresDiffArray);
+      const aligned = alignSeries(futuresDiffArray, targetLen);
       datasets.push({
         label: 'Futures Diff',
         data: aligned.map(val => val / 5),
@@ -1044,7 +1083,7 @@ function Dashboard() {
         const isSecondMax = strike === currentSecondCE;
         datasets.push({
           label: `CE ${strike}${isMax ? ' (R1)' : isSecondMax ? ' (R2)' : ''}`,
-          data: alignArray(ceArrays[strike]),
+          data: alignSeries(ceArrays[strike], targetLen),
           borderColor: CE_STRIKE_COLORS[ceColorIndex % CE_STRIKE_COLORS.length],
           backgroundColor: `${CE_STRIKE_COLORS[ceColorIndex % CE_STRIKE_COLORS.length]}20`,
           borderWidth: 2,
@@ -1066,7 +1105,7 @@ function Dashboard() {
         const isSecondMax = strike === currentSecondPE;
         datasets.push({
           label: `PE ${strike}${isMax ? ' (S1)' : isSecondMax ? ' (S2)' : ''}`,
-          data: alignArray(peArrays[strike]),
+          data: alignSeries(peArrays[strike], targetLen),
           borderColor: PE_STRIKE_COLORS[peColorIndex % PE_STRIKE_COLORS.length],
           backgroundColor: `${PE_STRIKE_COLORS[peColorIndex % PE_STRIKE_COLORS.length]}20`,
           borderWidth: 2,
@@ -1088,32 +1127,52 @@ function Dashboard() {
   }, [timestamps, underlyingArray, futuresDiffArray, ceArrays, peArrays, top10CEStrikes, top10PEStrikes, currentMaxCE, currentSecondCE, currentMaxPE, currentSecondPE, userSelectedCE, userSelectedPE]);
 
 
-  const chartOptions: ChartOptions<'line'> = {
+  const chartOptions: ChartOptions<'line'> = useMemo(() => ({
     responsive: true,
     maintainAspectRatio: false,
     animation: false,
+    interaction: {
+      mode: 'index' as const,
+      intersect: false,
+    },
     plugins: {
       legend: {
         position: 'top' as const,
         labels: {
           color: '#E5E7EB',
-          font: { size: 14, weight: 'bold' },
+          font: { size: 14, weight: 'bold' as const },
         },
       },
       title: {
         display: true,
-        text: 'NIFTY Option Chain - PE & CE Changes',
+        text: `${selectedIndex} Option Chain - PE & CE Changes`,
         color: '#F9FAFB',
-        font: { size: 18, weight: 'bold' },
+        font: { size: 18, weight: 'bold' as const },
       },
       tooltip: {
-        mode: 'index',
+        mode: 'index' as const,
         intersect: false,
         backgroundColor: 'rgba(17, 24, 39, 0.9)',
         titleColor: '#F9FAFB',
         bodyColor: '#E5E7EB',
         borderColor: '#374151',
         borderWidth: 1,
+        callbacks: {
+          label: function (context: any) {
+            const label = context.dataset.label || '';
+            const value = context.parsed.y;
+            if (typeof value !== 'number' || isNaN(value)) return label;
+            if (label === 'Underlying Diff') {
+              const actualIndex = firstFetchIndexValue + value;
+              return `${label}: ${value.toFixed(2)} (Index: ${actualIndex.toFixed(2)})`;
+            }
+            if (label === 'Futures Diff') {
+              const actualFutures = firstFetchIndexValue + value;
+              return `${label}: ${value.toFixed(2)} (Price: ${actualFutures.toFixed(2)})`;
+            }
+            return `${label}: ${value.toFixed(2)}`;
+          },
+        },
       },
     },
     scales: {
@@ -1122,11 +1181,37 @@ function Dashboard() {
         ticks: { color: '#9CA3AF', maxTicksLimit: 10 },
       },
       y: {
+        type: 'linear' as const,
+        display: true,
+        position: 'left' as const,
         grid: { color: '#374151' },
         ticks: { color: '#9CA3AF' },
       },
+      y1: {
+        type: 'linear' as const,
+        display: underlyingArray.length > 0 || futuresDiffArray.length > 0,
+        position: 'right' as const,
+        grid: {
+          drawOnChartArea: false,
+        },
+        ticks: {
+          color: '#FBBF24',
+          callback: function (tickValue: string | number) {
+            const diffVal = typeof tickValue === 'string' ? parseFloat(tickValue) : tickValue;
+            return firstFetchIndexValue > 0
+              ? (firstFetchIndexValue + diffVal).toFixed(0)
+              : diffVal.toFixed(0);
+          },
+        },
+        title: {
+          display: true,
+          text: `${selectedIndex} Value`,
+          color: '#FBBF24',
+          font: { size: 12, weight: 'bold' as const },
+        },
+      },
     },
-  };
+  }), [selectedIndex, firstFetchIndexValue, underlyingArray.length, futuresDiffArray.length]);
 
 
 
@@ -1650,7 +1735,7 @@ function Dashboard() {
                     <div className="space-y-0.5 text-xs">
                       <div className="flex justify-between">
                         <span className="text-gray-300">IV:</span>
-                        <span className="font-semibold text-blue-300">{greeks.iv.toFixed(2)}%</span>
+                        <span className="font-semibold text-blue-300">{greeks.iv > 0 ? `${greeks.iv.toFixed(2)}%` : '—'}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Δ:</span>
@@ -1748,7 +1833,7 @@ function Dashboard() {
                     <div className="space-y-0.5 text-xs">
                       <div className="flex justify-between">
                         <span className="text-gray-300">IV:</span>
-                        <span className="font-semibold text-blue-300">{greeks.iv.toFixed(2)}%</span>
+                        <span className="font-semibold text-blue-300">{greeks.iv > 0 ? `${greeks.iv.toFixed(2)}%` : '—'}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Δ:</span>

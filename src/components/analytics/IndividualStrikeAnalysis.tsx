@@ -587,7 +587,7 @@ export const IndividualStrikeAnalysis: React.FC<IndividualStrikeAnalysisProps> =
           <div className="bg-slate-950 p-2 rounded border border-slate-800">
             <span className="text-[10px] text-slate-500 uppercase block">IV (%) / Vega</span>
             <span className="font-bold text-pink-400">
-              {latestPoint.iv.toFixed(1)}% | ν {latestPoint.vega.toFixed(2)}
+              {latestPoint.iv > 0 ? `${latestPoint.iv.toFixed(1)}%` : '—'} | ν {latestPoint.vega.toFixed(2)}
             </span>
           </div>
           <div className="bg-slate-950 p-2 rounded border border-slate-800">
