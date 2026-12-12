@@ -605,18 +605,18 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
               // CALL (CE): In The Money when Strike < ATM (market is above strike)
               const isCeItm = atmStrike !== null && row.strike < atmStrike;
 
-              // Base default backgrounds
+              // Base default backgrounds: ITM = light shade, OTM = dark shade
               const peDefaultBg = isAtm
                 ? 'bg-yellow-500/15'
                 : isPeItm
-                ? 'bg-gray-950 text-gray-200'
-                : 'bg-slate-700/40 text-slate-100';
+                ? 'bg-slate-700/55 text-slate-100'
+                : 'bg-gray-950/90 text-gray-300';
 
               const ceDefaultBg = isAtm
                 ? 'bg-yellow-500/15'
                 : isCeItm
-                ? 'bg-gray-950 text-gray-200'
-                : 'bg-slate-700/40 text-slate-100';
+                ? 'bg-slate-700/55 text-slate-100'
+                : 'bg-gray-950/90 text-gray-300';
 
               const peRowHighlightBg = isS1Row ? 'bg-blue-950/40 text-blue-200' : 'bg-cyan-950/30 text-cyan-200';
               const ceRowHighlightBg = isR1Row ? 'bg-orange-950/40 text-orange-200' : 'bg-amber-950/30 text-amber-200';

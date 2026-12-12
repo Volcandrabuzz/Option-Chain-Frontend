@@ -313,9 +313,19 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
           ))}
         </div>
 
-        {/* Strikes count indicator */}
-        <div className="text-xs text-slate-400 font-medium">
-          Showing <span className="font-bold text-slate-200">{filteredStrikes.length}</span> of {data.strikes.length} strikes
+        {/* Shading Legend + Strikes count indicator */}
+        <div className="flex items-center gap-3 text-xs text-slate-400 font-medium">
+          <div className="hidden sm:flex items-center gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-700/75 border border-slate-600 text-slate-200 font-semibold">
+              <span className="w-2 h-2 rounded-sm bg-slate-500" /> ITM (Light)
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-400 font-semibold">
+              <span className="w-2 h-2 rounded-sm bg-slate-900 border border-slate-700" /> OTM (Dark)
+            </span>
+          </div>
+          <span>
+            Showing <span className="font-bold text-slate-200">{filteredStrikes.length}</span> of {data.strikes.length} strikes
+          </span>
         </div>
       </div>
 
@@ -382,11 +392,17 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
               {filteredStrikes.map((row) => {
                 const isSelected = selectedComparisonStrikes.includes(row.strike);
                 const isATM = row.is_atm;
+                const isCeItm =
+                  row.ce.moneyness === 'ITM' ||
+                  (!isATM && row.ce.moneyness !== 'ATM' && data.spot_price > 0 && row.strike < data.spot_price);
+                const isPeItm =
+                  row.pe.moneyness === 'ITM' ||
+                  (!isATM && row.pe.moneyness !== 'ATM' && data.spot_price > 0 && row.strike > data.spot_price);
 
-                // Color tint for ITM rows
-                const ceBg = row.ce.moneyness === 'ITM' ? 'bg-amber-950/15' : '';
-                const peBg = row.pe.moneyness === 'ITM' ? 'bg-amber-950/15' : '';
-                const atmRowBg = isATM ? 'bg-blue-900/25 border-y-2 border-blue-500' : '';
+                // Distinct light shade for ITM vs dark shade for OTM
+                const ceBg = isATM ? 'bg-blue-900/35' : isCeItm ? 'bg-slate-700/65' : 'bg-slate-950/90';
+                const peBg = isATM ? 'bg-blue-900/35' : isPeItm ? 'bg-slate-700/65' : 'bg-slate-950/90';
+                const atmRowBg = isATM ? 'bg-blue-900/35 border-y-2 border-blue-500' : '';
 
                 return (
                   <tr

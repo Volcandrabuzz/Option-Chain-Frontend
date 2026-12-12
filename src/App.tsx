@@ -12,6 +12,7 @@ import OIStrikeMonitor, { OIStrikeMonitorPayload } from './components/OIStrikeMo
 import StrikeVwapModal, { StrikeVwapPayload, SelectedStrike } from './components/StrikeVwapModal';
 import NiftyExpectedRangeCard, { ExpectedRangeData } from './components/NiftyExpectedRangeCard';
 import ProtectedRoute from './components/ProtectedRoute';
+import EntryGate from './components/EntryGate';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import TradeJournal from './pages/TradeJournal';
@@ -2213,11 +2214,13 @@ function AppContent() {
 
 function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </BrowserRouter>
+    <EntryGate>
+      <BrowserRouter>
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
+      </BrowserRouter>
+    </EntryGate>
   );
 }
 
