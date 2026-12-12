@@ -130,16 +130,25 @@ export const PaperTradingPage: React.FC = () => {
     socket.on('paper_trading_all_indices', (allData: any) => {
       if (allData && allData.indices) {
         setAllIndices(allData.indices);
+        if (allData.indices[selectedIndex]) {
+          setStatus(allData.indices[selectedIndex]);
+        }
       }
     });
 
     socket.on(`paper_trading_update_${selectedIndex}`, (newStatus: EngineStatus) => {
-      if (newStatus) setStatus(newStatus);
+      if (newStatus) {
+        setStatus(newStatus);
+        setAllIndices((prev) => ({ ...prev, [newStatus.index_name]: newStatus }));
+      }
     });
 
     socket.on('paper_trading_update', (newStatus: EngineStatus) => {
-      if (newStatus && newStatus.index_name === selectedIndex) {
-        setStatus(newStatus);
+      if (newStatus) {
+        setAllIndices((prev) => ({ ...prev, [newStatus.index_name]: newStatus }));
+        if (newStatus.index_name === selectedIndex) {
+          setStatus(newStatus);
+        }
       }
     });
 
