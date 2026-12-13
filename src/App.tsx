@@ -12,7 +12,7 @@ import OIStrikeMonitor, { OIStrikeMonitorPayload } from './components/OIStrikeMo
 import StrikeVwapModal, { StrikeVwapPayload, SelectedStrike } from './components/StrikeVwapModal';
 import NiftyExpectedRangeCard, { ExpectedRangeData } from './components/NiftyExpectedRangeCard';
 import ProtectedRoute from './components/ProtectedRoute';
-import EntryGate from './components/EntryGate';
+import EntryGate, { useGateRole } from './components/EntryGate';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import TradeJournal from './pages/TradeJournal';
@@ -100,6 +100,7 @@ const INDEX_OPTIONS = ['NIFTY', 'FINNIFTY', 'BANKNIFTY', 'MIDCPNIFTY'];
 function NavBar() {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const gateRole = useGateRole();
 
   const isActive = (path: string) => location.pathname === path;
 
@@ -134,16 +135,18 @@ function NavBar() {
               <BarChart2 className="h-4 w-4" />
               <span>F&O Analytics</span>
             </Link>
-            <Link
-              to="/paper-trading"
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-1.5 ${isActive('/paper-trading')
-                  ? 'bg-emerald-500/20 text-emerald-400 font-black'
-                  : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
-                }`}
-            >
-              <Activity className="h-4 w-4 text-emerald-400" />
-              <span>Paper Trading</span>
-            </Link>
+            {gateRole === 'full' && (
+              <Link
+                to="/paper-trading"
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-1.5 ${isActive('/paper-trading')
+                    ? 'bg-emerald-500/20 text-emerald-400 font-black'
+                    : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
+                  }`}
+              >
+                <Activity className="h-4 w-4 text-emerald-400" />
+                <span>Paper Trading</span>
+              </Link>
+            )}
             <Link
               to="/trades"
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-1.5 ${isActive('/trades')
@@ -2161,6 +2164,8 @@ function Dashboard() {
 
 // ==================== APP (Router + Auth) ====================
 function AppContent() {
+  const gateRole = useGateRole();
+
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
@@ -2199,12 +2204,16 @@ function AppContent() {
       <Route
         path="/paper-trading"
         element={
-          <ProtectedRoute>
-            <div className="min-h-screen bg-slate-950">
-              <NavBar />
-              <PaperTradingPage />
-            </div>
-          </ProtectedRoute>
+          gateRole === 'full' ? (
+            <ProtectedRoute>
+              <div className="min-h-screen bg-slate-950">
+                <NavBar />
+                <PaperTradingPage />
+              </div>
+            </ProtectedRoute>
+          ) : (
+            <Navigate to="/" replace />
+          )
         }
       />
       <Route path="*" element={<Navigate to="/" replace />} />

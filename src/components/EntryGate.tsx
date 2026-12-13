@@ -1,5 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Lock, User, Eye, EyeOff, ShieldCheck, AlertTriangle, CheckCircle2, Smile, Frown } from 'lucide-react';
+
+export type GateRole = 'full' | 'guest';
+
+const GateRoleContext = createContext<GateRole>('guest');
+
+export const useGateRole = (): GateRole => useContext(GateRoleContext);
 
 interface EntryGateProps {
   children: React.ReactNode;
@@ -42,15 +48,23 @@ export const EntryGate: React.FC<EntryGateProps> = ({ children }) => {
   const allowedAccounts = parseAllowedAccounts();
   const isConfigured = allowedAccounts.length > 0;
 
-  const [isVerified, setIsVerified] = useState<boolean>(() => {
-    if (!isConfigured || typeof window === 'undefined') return false;
+  const resolveRole = (savedUser: string | null): GateRole | null => {
+    if (!savedUser) return null;
+    if (allowedAccounts.some((acc) => acc.user === savedUser)) return 'full';
+    if (savedUser.startsWith('user')) return 'guest';
+    return null;
+  };
+
+  const [verifiedRole, setVerifiedRole] = useState<GateRole | null>(() => {
+    if (!isConfigured || typeof window === 'undefined') return null;
     try {
       const savedUser = window.sessionStorage.getItem(GATE_SESSION_KEY);
-      return Boolean(savedUser && allowedAccounts.some((acc) => acc.user === savedUser));
+      return resolveRole(savedUser);
     } catch {
-      return false;
+      return null;
     }
   });
+  const isVerified = verifiedRole !== null;
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -63,8 +77,14 @@ export const EntryGate: React.FC<EntryGateProps> = ({ children }) => {
 
   const enteredUser = username.trim();
   const matchedAccount = allowedAccounts.find((acc) => acc.user === enteredUser) || null;
-  const isUserMatched = Boolean(matchedAccount);
-  const isPasswordMatched = Boolean(matchedAccount && password === matchedAccount.password);
+  const isGuestUser = !matchedAccount && enteredUser.startsWith('user');
+  const expectedPassword = matchedAccount
+    ? matchedAccount.password
+    : isGuestUser
+    ? `${enteredUser}@987*`
+    : '';
+  const isUserMatched = Boolean(matchedAccount || isGuestUser);
+  const isPasswordMatched = Boolean(isUserMatched && expectedPassword && password === expectedPassword);
 
   useEffect(() => {
     return () => {
@@ -133,7 +153,7 @@ export const EntryGate: React.FC<EntryGateProps> = ({ children }) => {
       return;
     }
 
-    if (!matchedAccount) {
+    if (!isUserMatched) {
       setPassword('');
       setPasswordAttempt('wrong');
       setErrorMessage('User does not match. Enter a valid User before entering Password.');
@@ -141,28 +161,29 @@ export const EntryGate: React.FC<EntryGateProps> = ({ children }) => {
       return;
     }
 
-    if (!password || matchedAccount.password !== password) {
-      setIsVerified(false);
+    if (!password || expectedPassword !== password) {
+      setVerifiedRole(null);
       setPasswordAttempt('wrong');
       setErrorMessage('Invalid Password for this User. Access denied.');
       return;
     }
 
+    const nextRole: GateRole = matchedAccount ? 'full' : 'guest';
     setPasswordAttempt('correct');
     try {
-      window.sessionStorage.setItem(GATE_SESSION_KEY, matchedAccount.user);
+      window.sessionStorage.setItem(GATE_SESSION_KEY, enteredUser);
     } catch {
       // ignore storage errors
     }
     if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
     unlockTimerRef.current = setTimeout(() => {
       setPassword('');
-      setIsVerified(true);
+      setVerifiedRole(nextRole);
     }, 650);
   };
 
-  if (isVerified) {
-    return <>{children}</>;
+  if (isVerified && verifiedRole) {
+    return <GateRoleContext.Provider value={verifiedRole}>{children}</GateRoleContext.Provider>;
   }
 
   const faceMode: 'happy' | 'sad' | 'neutral' =
@@ -185,8 +206,10 @@ export const EntryGate: React.FC<EntryGateProps> = ({ children }) => {
       ? 'User not recognized!'
       : isPasswordMatched
       ? 'Password matched!'
-      : isUserMatched
-      ? `${matchedAccount?.user} ji matched! Enter password below.`
+      : matchedAccount
+      ? `${matchedAccount.user} ji matched! Enter password below.`
+      : isGuestUser
+      ? 'Guest user Activated'
       : null;
 
   return (
