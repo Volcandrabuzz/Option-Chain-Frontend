@@ -2,7 +2,7 @@
  * StrikeVwapModal.tsx
  *
  * Full-screen popup for a single strike+side showing:
- *  - 30-sec OHLC candlestick chart (pure SVG, no extra lib needed)
+ *  - 1-min OHLC candlestick chart (clock-aligned HH:MM bars, pure SVG)
  *  - VWAP line overlay on the same chart
  *  - Live LTP vs VWAP header badge
  *
@@ -54,10 +54,12 @@ function fmt2(v: number | null | undefined): string {
 }
 
 function shortTime(ts: string): string {
-  // NSE timestamp: "01-Nov-2026 09:16:00" → "09:16:00"
+  // NSE timestamp: "01-Nov-2026 09:16:00" → "09:16"
   if (!ts) return '';
   const parts = ts.split(' ');
-  return parts[1] ?? ts;
+  const timePart = parts[1] ?? ts;
+  const segments = timePart.split(':');
+  return segments.length >= 2 ? `${segments[0]}:${segments[1]}` : timePart;
 }
 
 // ─── SVG Candlestick + VWAP Chart ────────────────────────────────────────────
@@ -71,10 +73,19 @@ interface CandleChartProps {
 }
 
 const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => {
+  const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  useEffect(() => {
+    if (hoveredIdx !== null && hoveredIdx >= candles.length) {
+      setHoveredIdx(null);
+    }
+  }, [candles.length, hoveredIdx]);
+
   if (!candles || candles.length === 0) {
     return (
       <div className="flex items-center justify-center h-full text-gray-500 text-sm">
-        Waiting for first 30-sec candle (needs 3 fetches)…
+        Waiting for first 1-min candle (closes at next minute mark)…
       </div>
     );
   }
@@ -97,10 +108,10 @@ const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => 
   const toY = (price: number) =>
     CHART_PADDING.top + innerH - ((price - priceMin) / priceRange) * innerH;
 
-  // X positions: evenly spaced candles
+  // X positions: crisp slim candlestick proportions matching standard trading charts
   const candleCount = candles.length;
-  const candleW = Math.max(4, Math.min(24, (innerW / (candleCount + 1)) * 0.65));
   const step = innerW / (candleCount + 1);
+  const candleW = Math.max(3, Math.min(8, step * 0.52));
 
   const xOf = (i: number) => CHART_PADDING.left + step * (i + 1);
 
@@ -119,137 +130,283 @@ const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => 
     .join(' ');
 
   // X-axis labels: show every N to avoid clutter
-  const labelEvery = Math.max(1, Math.ceil(candleCount / 8));
+  const labelEvery = Math.max(1, Math.ceil(candleCount / 10));
+
+  const updateHoverFromClientX = (clientX: number) => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const relX = clientX - rect.left;
+    if (relX < CHART_PADDING.left || relX > CHART_PADDING.left + innerW) {
+      setHoveredIdx(null);
+      return;
+    }
+    const rawIdx = Math.round((relX - CHART_PADDING.left) / step - 1);
+    const clampedIdx = Math.max(0, Math.min(candleCount - 1, rawIdx));
+    setHoveredIdx(clampedIdx);
+  };
+
+  const activeCandle = hoveredIdx !== null ? candles[hoveredIdx] : candles[candles.length - 1];
+  const hoveredCandle = hoveredIdx !== null ? candles[hoveredIdx] : null;
+  const hoveredX = hoveredIdx !== null ? xOf(hoveredIdx) : 0;
+  const hoveredY = hoveredCandle ? toY(hoveredCandle.close) : 0;
+  const tooltipW = 168;
+  const tooltipH = 124;
+  const tooltipX =
+    hoveredX + tooltipW + 18 <= CHART_PADDING.left + innerW
+      ? hoveredX + 12
+      : Math.max(CHART_PADDING.left + 6, hoveredX - tooltipW - 12);
+  const tooltipY = Math.max(
+    CHART_PADDING.top + 4,
+    Math.min(CHART_PADDING.top + innerH - tooltipH - 4, hoveredY - tooltipH / 2)
+  );
 
   return (
-    <svg
-      width={width}
-      height={height}
-      className="select-none overflow-visible"
-    >
-      {/* Grid lines */}
-      {yGridLines.map(({ y, price }, i) => (
-        <g key={i}>
-          <line
-            x1={CHART_PADDING.left}
-            y1={y}
-            x2={CHART_PADDING.left + innerW}
-            y2={y}
-            stroke="#374151"
-            strokeWidth={0.75}
-            strokeDasharray="4,4"
-          />
-          <text
-            x={CHART_PADDING.left - 6}
-            y={y + 4}
-            textAnchor="end"
-            fontSize={10}
-            fill="#9CA3AF"
-            fontFamily="monospace"
-          >
-            {price.toFixed(2)}
-          </text>
-        </g>
-      ))}
+    <div className="relative">
+      {/* Live OHLC + VWAP Readout Bar (updates on candle hover) */}
+      {activeCandle && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-1.5 bg-gray-900/90 border-b border-gray-800 text-[11px] font-mono">
+          <span className="text-gray-400 font-semibold">
+            {hoveredCandle ? 'Candle' : 'Latest'}:{' '}
+            <span className="text-gray-200">{shortTime(activeCandle.time)}</span>
+          </span>
+          <span>
+            O <span className="text-gray-200 font-bold">{fmt2(activeCandle.open)}</span>
+          </span>
+          <span>
+            H <span className="text-emerald-400 font-bold">{fmt2(activeCandle.high)}</span>
+          </span>
+          <span>
+            L <span className="text-rose-400 font-bold">{fmt2(activeCandle.low)}</span>
+          </span>
+          <span>
+            C{' '}
+            <span className={`font-bold ${activeCandle.close >= activeCandle.open ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {fmt2(activeCandle.close)}
+            </span>
+          </span>
+          <span>
+            VWAP <span className="text-amber-300 font-bold">{fmt2(activeCandle.vwap)}</span>
+          </span>
+          <span className="text-gray-400">
+            Vol <span className="text-gray-200">{activeCandle.volume > 0 ? activeCandle.volume.toLocaleString('en-IN') : '0'}</span>
+          </span>
+        </div>
+      )}
 
-      {/* Candles */}
-      {candles.map((c, i) => {
-        const cx = xOf(i);
-        const isGreen = c.close >= c.open;
-        const color = isGreen ? '#22c55e' : '#ef4444';
-        const bodyTop = toY(Math.max(c.open, c.close));
-        const bodyBot = toY(Math.min(c.open, c.close));
-        const bodyH = Math.max(1.5, bodyBot - bodyTop);
-        const wickTop = toY(c.high);
-        const wickBot = toY(c.low);
-
-        return (
+      <svg
+        ref={svgRef}
+        width={width}
+        height={height}
+        className="select-none overflow-visible cursor-crosshair"
+        onMouseMove={(e) => updateHoverFromClientX(e.clientX)}
+        onMouseLeave={() => setHoveredIdx(null)}
+        onTouchStart={(e) => {
+          if (e.touches[0]) updateHoverFromClientX(e.touches[0].clientX);
+        }}
+        onTouchMove={(e) => {
+          if (e.touches[0]) updateHoverFromClientX(e.touches[0].clientX);
+        }}
+      >
+        {/* Grid lines */}
+        {yGridLines.map(({ y, price }, i) => (
           <g key={i}>
-            {/* High-Low wick */}
             <line
-              x1={cx}
-              y1={wickTop}
-              x2={cx}
-              y2={wickBot}
-              stroke={color}
-              strokeWidth={1.5}
+              x1={CHART_PADDING.left}
+              y1={y}
+              x2={CHART_PADDING.left + innerW}
+              y2={y}
+              stroke="#374151"
+              strokeWidth={0.75}
+              strokeDasharray="4,4"
             />
-            {/* Open-Close body */}
+            <text
+              x={CHART_PADDING.left - 6}
+              y={y + 4}
+              textAnchor="end"
+              fontSize={10}
+              fill="#9CA3AF"
+              fontFamily="monospace"
+            >
+              {price.toFixed(2)}
+            </text>
+          </g>
+        ))}
+
+        {/* Hovered vertical crosshair & highlight band */}
+        {hoveredIdx !== null && (
+          <g>
             <rect
-              x={cx - candleW / 2}
-              y={bodyTop}
-              width={candleW}
-              height={bodyH}
-              fill={isGreen ? 'rgba(34,197,94,0.85)' : 'rgba(239,68,68,0.85)'}
-              stroke={color}
+              x={hoveredX - Math.max(8, step * 0.45)}
+              y={CHART_PADDING.top}
+              width={Math.max(16, step * 0.9)}
+              height={innerH}
+              fill="rgba(148, 163, 184, 0.08)"
+            />
+            <line
+              x1={hoveredX}
+              y1={CHART_PADDING.top}
+              x2={hoveredX}
+              y2={CHART_PADDING.top + innerH}
+              stroke="#94a3b8"
               strokeWidth={1}
-              rx={1}
+              strokeDasharray="3,3"
             />
           </g>
-        );
-      })}
+        )}
 
-      {/* VWAP line */}
-      {candles.length > 1 && (
-        <polyline
-          points={vwapPoints}
-          fill="none"
-          stroke="#f59e0b"
-          strokeWidth={2}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          opacity={0.95}
+        {/* Candles */}
+        {candles.map((c, i) => {
+          const cx = xOf(i);
+          const isGreen = c.close >= c.open;
+          const color = isGreen ? '#22c55e' : '#ef4444';
+          const bodyTop = toY(Math.max(c.open, c.close));
+          const bodyBot = toY(Math.min(c.open, c.close));
+          const bodyH = Math.max(1.5, bodyBot - bodyTop);
+          const wickTop = toY(c.high);
+          const wickBot = toY(c.low);
+          const isHovered = i === hoveredIdx;
+
+          return (
+            <g key={i}>
+              {/* Invisible wide hit column so hovering thin candles/wicks is effortless */}
+              <rect
+                x={cx - step / 2}
+                y={CHART_PADDING.top}
+                width={step}
+                height={innerH}
+                fill="transparent"
+              />
+              {/* High-Low wick */}
+              <line
+                x1={cx}
+                y1={wickTop}
+                x2={cx}
+                y2={wickBot}
+                stroke={color}
+                strokeWidth={isHovered ? 1.8 : 1.2}
+              />
+              {/* Open-Close body */}
+              <rect
+                x={cx - candleW / 2}
+                y={bodyTop}
+                width={candleW}
+                height={bodyH}
+                fill={isGreen ? 'rgba(34,197,94,0.9)' : 'rgba(239,68,68,0.9)'}
+                stroke={isHovered ? '#ffffff' : color}
+                strokeWidth={isHovered ? 1.25 : 0.8}
+                rx={0.5}
+              />
+            </g>
+          );
+        })}
+
+        {/* VWAP line */}
+        {candles.length > 1 && (
+          <polyline
+            points={vwapPoints}
+            fill="none"
+            stroke="#f59e0b"
+            strokeWidth={1.75}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            opacity={0.95}
+          />
+        )}
+        {/* VWAP dots */}
+        {candles.map((c, i) => {
+          const isHovered = i === hoveredIdx;
+          return (
+            <circle
+              key={i}
+              cx={xOf(i)}
+              cy={toY(c.vwap)}
+              r={isHovered ? 4 : 2}
+              fill="#f59e0b"
+              stroke={isHovered ? '#ffffff' : '#1f2937'}
+              strokeWidth={isHovered ? 1.5 : 1}
+            />
+          );
+        })}
+
+        {/* X-axis labels */}
+        {candles.map((c, i) => {
+          if (i % labelEvery !== 0 && i !== candles.length - 1) return null;
+          return (
+            <text
+              key={i}
+              x={xOf(i)}
+              y={CHART_PADDING.top + innerH + 28}
+              textAnchor="middle"
+              fontSize={9}
+              fill="#6B7280"
+              fontFamily="monospace"
+            >
+              {shortTime(c.time)}
+            </text>
+          );
+        })}
+
+        {/* Axis borders */}
+        <line
+          x1={CHART_PADDING.left}
+          y1={CHART_PADDING.top}
+          x2={CHART_PADDING.left}
+          y2={CHART_PADDING.top + innerH}
+          stroke="#4B5563"
+          strokeWidth={1}
         />
-      )}
-      {/* VWAP dots */}
-      {candles.map((c, i) => (
-        <circle
-          key={i}
-          cx={xOf(i)}
-          cy={toY(c.vwap)}
-          r={3}
-          fill="#f59e0b"
-          stroke="#1f2937"
-          strokeWidth={1.5}
+        <line
+          x1={CHART_PADDING.left}
+          y1={CHART_PADDING.top + innerH}
+          x2={CHART_PADDING.left + innerW}
+          y2={CHART_PADDING.top + innerH}
+          stroke="#4B5563"
+          strokeWidth={1}
         />
-      ))}
 
-      {/* X-axis labels */}
-      {candles.map((c, i) => {
-        if (i % labelEvery !== 0 && i !== candles.length - 1) return null;
-        return (
-          <text
-            key={i}
-            x={xOf(i)}
-            y={CHART_PADDING.top + innerH + 28}
-            textAnchor="middle"
-            fontSize={9}
-            fill="#6B7280"
-            fontFamily="monospace"
-          >
-            {shortTime(c.time)}
-          </text>
-        );
-      })}
-
-      {/* Axis borders */}
-      <line
-        x1={CHART_PADDING.left}
-        y1={CHART_PADDING.top}
-        x2={CHART_PADDING.left}
-        y2={CHART_PADDING.top + innerH}
-        stroke="#4B5563"
-        strokeWidth={1}
-      />
-      <line
-        x1={CHART_PADDING.left}
-        y1={CHART_PADDING.top + innerH}
-        x2={CHART_PADDING.left + innerW}
-        y2={CHART_PADDING.top + innerH}
-        stroke="#4B5563"
-        strokeWidth={1}
-      />
-    </svg>
+        {/* Floating OHLC + VWAP Tooltip on Hover */}
+        {hoveredCandle && (
+          <g transform={`translate(${tooltipX}, ${tooltipY})`} className="pointer-events-none">
+            <rect
+              width={tooltipW}
+              height={tooltipH}
+              rx={8}
+              fill="rgba(15, 23, 42, 0.96)"
+              stroke="#475569"
+              strokeWidth={1}
+            />
+            <text x={10} y={18} fontSize={10} fontWeight="bold" fill="#94a3b8" fontFamily="monospace">
+              {shortTime(hoveredCandle.time)}
+            </text>
+            <text x={10} y={36} fontSize={11} fill="#cbd5e1" fontFamily="monospace">
+              Open:  {fmt2(hoveredCandle.open)}
+            </text>
+            <text x={10} y={53} fontSize={11} fill="#34d399" fontFamily="monospace">
+              High:  {fmt2(hoveredCandle.high)}
+            </text>
+            <text x={10} y={70} fontSize={11} fill="#fb7185" fontFamily="monospace">
+              Low:   {fmt2(hoveredCandle.low)}
+            </text>
+            <text
+              x={10}
+              y={87}
+              fontSize={11}
+              fontWeight="bold"
+              fill={hoveredCandle.close >= hoveredCandle.open ? '#34d399' : '#fb7185'}
+              fontFamily="monospace"
+            >
+              Close: {fmt2(hoveredCandle.close)}
+            </text>
+            <text x={10} y={104} fontSize={11} fontWeight="bold" fill="#fbbf24" fontFamily="monospace">
+              VWAP:  {fmt2(hoveredCandle.vwap)}
+            </text>
+            <text x={10} y={118} fontSize={9.5} fill="#94a3b8" fontFamily="monospace">
+              Vol:   {hoveredCandle.volume.toLocaleString('en-IN')}
+            </text>
+          </g>
+        )}
+      </svg>
+    </div>
   );
 };
 
@@ -310,8 +467,8 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
   const sideColor = isCe ? 'text-blue-400' : 'text-green-400';
   const sideBg   = isCe ? 'bg-blue-500/20 border-blue-500/40' : 'bg-green-500/20 border-green-500/40';
 
-  // Chart sizing — fill the modal content area
-  const CHART_W = Math.max(600, candles.length * 36 + 160);
+  // Chart sizing — slim trading candle spacing so many candles read cleanly
+  const CHART_W = Math.max(600, candles.length * 16 + 110);
   const CHART_H = 340;
 
   return (
@@ -361,7 +518,7 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
                 {selected.strike.toLocaleString('en-IN')}
               </span>
             </h2>
-            <span className="text-xs text-gray-400 hidden sm:inline">30-sec Candles + VWAP</span>
+            <span className="text-xs text-gray-400 hidden sm:inline">1-min Candles + VWAP</span>
           </div>
 
           {/* LTP vs VWAP badges */}
@@ -429,11 +586,11 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
             <div className="flex flex-col items-center justify-center h-72 gap-4">
               <div className="h-10 w-10 rounded-full border-4 border-amber-500 border-t-transparent animate-spin" />
               <div className="text-center">
-                <p className="text-gray-300 font-semibold">Waiting for first 30-sec candle</p>
+                <p className="text-gray-300 font-semibold">Waiting for first 1-min candle</p>
                 <p className="text-gray-500 text-sm mt-1">
-                  Candles form every 3 NSE fetches (≈ 30 seconds).
+                  1-minute candles align to clock minute boundaries (HH:MM) like Zerodha.
                   <br />
-                  Keep this window open and data will appear automatically.
+                  Keep this window open and data will appear automatically once the minute closes.
                 </p>
               </div>
             </div>
@@ -518,7 +675,7 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
         {/* ── Footer ── */}
         <div className="px-6 py-2.5 border-t border-gray-700 bg-gray-900/80 rounded-b-2xl shrink-0 flex items-center justify-between text-[11px] text-gray-500">
           <span>Click anywhere outside or press <kbd className="px-1 py-0.5 bg-gray-700 rounded text-gray-300">Esc</kbd> to close</span>
-          <span>Updates live every 30 sec</span>
+          <span>Updates on 1-min candle close</span>
         </div>
       </div>
     </div>

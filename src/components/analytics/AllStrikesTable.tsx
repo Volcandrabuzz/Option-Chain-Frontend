@@ -429,7 +429,7 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
                       onClick={() => onSelectStrikeForAnalysis(row.strike, 'CE')}
                       className={`py-1.5 px-2 text-right text-slate-300 cursor-pointer ${ceBg}`}
                     >
-                      {row.ce.delta.toFixed(2)}
+                      {(row.ce.delta ?? 0).toFixed(2)}
                     </td>
 
                     {/* CE IV */}
@@ -437,7 +437,7 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
                       onClick={() => onSelectStrikeForAnalysis(row.strike, 'CE')}
                       className={`py-1.5 px-2 text-right text-slate-400 cursor-pointer ${ceBg}`}
                     >
-                      {row.ce.iv > 0 ? `${row.ce.iv.toFixed(1)}%` : '—'}
+                      {`${(row.ce.iv ?? 0).toFixed(2)}%`}
                     </td>
 
                     {/* CE Volume */}
@@ -570,7 +570,7 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
                       onClick={() => onSelectStrikeForAnalysis(row.strike, 'PE')}
                       className={`py-1.5 px-2 text-right text-slate-400 cursor-pointer ${peBg}`}
                     >
-                      {row.pe.iv > 0 ? `${row.pe.iv.toFixed(1)}%` : '—'}
+                      {`${(row.pe.iv ?? 0).toFixed(2)}%`}
                     </td>
 
                     {/* PE Delta */}
@@ -578,7 +578,7 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
                       onClick={() => onSelectStrikeForAnalysis(row.strike, 'PE')}
                       className={`py-1.5 px-2 text-right text-slate-300 cursor-pointer ${peBg}`}
                     >
-                      {row.pe.delta.toFixed(2)}
+                      {(row.pe.delta ?? 0).toFixed(2)}
                     </td>
 
                     {/* PE Compare Checkbox */}
