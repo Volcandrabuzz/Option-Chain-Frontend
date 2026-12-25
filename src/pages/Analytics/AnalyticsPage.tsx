@@ -311,7 +311,7 @@ export const AnalyticsPage: React.FC = () => {
             indexName={selectedIndex}
             strike={selectedStrikeForAnalysis || chainData?.atm_strike || 24500}
             side={selectedSide}
-            expiry={selectedExpiry || chainData?.selected_expiry || '09-Nov-2026'}
+            expiry={selectedExpiry || chainData?.selected_expiry || ''}
             availableStrikes={availableStrikeNumbers}
             onSelectStrike={setSelectedStrikeForAnalysis}
             onSelectSide={setSelectedSide}

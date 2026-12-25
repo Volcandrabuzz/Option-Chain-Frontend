@@ -17,6 +17,9 @@ export interface V4Decision {
   diagnostics?: {
     levels?: { r1?: number; s1?: number; r2?: number; s2?: number };
     setups?: string[];
+    rejections?: Record<string, number>;
+    reason?: string;
+    selected_strike?: number;
     state?: string;
     [key: string]: unknown;
   };
@@ -29,6 +32,14 @@ export interface V4Decision {
     target_short_ask?: number | null;
     expires_at?: string | null;
     execution_status: string;
+    legs?: Array<{
+      side: 'CE' | 'PE';
+      transaction: string;
+      strike: number;
+      expiry: string;
+      planned_price: number;
+      role: string;
+    }>;
   } | null;
 }
 
@@ -65,6 +76,9 @@ export interface PaperExecutionStatus {
   winning_trades: number;
   losing_trades: number;
   last_action_note: string;
+  skipped_events?: Array<{ timestamp: string; stage: number; rule: string; reason: string }>;
+  session_closed_trades?: number;
+  session_realized_pnl?: number;
   open_position?: {
     signal_id: string;
     index: string;
@@ -131,6 +145,8 @@ export interface StrategyConfig {
   virtual_capital?: number;
   max_daily_loss?: number;
   max_daily_trades?: number;
+  max_quote_age_seconds?: number;
+  v4_max_spread_ticks?: number;
   [key: string]: unknown;
 }
 

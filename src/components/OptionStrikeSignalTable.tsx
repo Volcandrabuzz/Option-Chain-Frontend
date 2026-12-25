@@ -599,11 +599,10 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
               const isCeHighlighted = isR1Row || isR2Row;
 
               // ITM vs OTM determinations
-              // PUT (PE): In The Money when Strike > ATM (market is below strike)
-              const isPeItm = atmStrike !== null && row.strike > atmStrike;
-
-              // CALL (CE): In The Money when Strike < ATM (market is above strike)
-              const isCeItm = atmStrike !== null && row.strike < atmStrike;
+              // Moneyness uses spot; the nearest listed ATM row remains a separate highlight.
+              const hasSpot = typeof underlying === 'number' && Number.isFinite(underlying) && underlying > 0;
+              const isPeItm = hasSpot && row.strike > underlying;
+              const isCeItm = hasSpot && row.strike < underlying;
 
               // Base default backgrounds: ITM = light shade, OTM = dark shade
               const peDefaultBg = isAtm
@@ -874,6 +873,14 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
                         <span className="text-[10px] px-2 py-0.5 rounded font-black uppercase bg-yellow-400 text-gray-950 shadow-sm">
                           ATM
                         </span>
+                      )}
+
+                      {/* The nearest listed strike can still be in the money on one side. */}
+                      {isAtm && isPeItm && (
+                        <span className="text-[9px] text-orange-400">PE-ITM</span>
+                      )}
+                      {isAtm && isCeItm && (
+                        <span className="text-[9px] text-blue-400">CE-ITM</span>
                       )}
 
                       {/* ITM Badges if not R1/R2/S1/S2/ATM */}

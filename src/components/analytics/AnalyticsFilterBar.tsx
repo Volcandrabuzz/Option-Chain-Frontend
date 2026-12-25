@@ -84,13 +84,21 @@ export const AnalyticsFilterBar: React.FC<AnalyticsFilterBarProps> = ({
           )}
 
           {/* Expiry Selector */}
-          <div className="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
+          <div
+            className="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800"
+            title={
+              expiries.length <= 1
+                ? 'Active expiry only (further expiries reserved for future multi-expiry support)'
+                : 'Select option expiry'
+            }
+          >
             <Calendar className="w-3.5 h-3.5 text-blue-400" />
             <span className="text-xs font-semibold text-slate-400">Expiry:</span>
             <select
               value={selectedExpiry}
               onChange={(e) => onSelectExpiry(e.target.value)}
-              className="bg-transparent text-xs font-semibold text-slate-200 focus:outline-none cursor-pointer py-0.5"
+              disabled={expiries.length <= 1}
+              className="bg-transparent text-xs font-semibold text-slate-200 focus:outline-none cursor-pointer disabled:cursor-default disabled:opacity-90 py-0.5"
             >
               {expiries.map((exp) => (
                 <option key={exp} value={exp} className="bg-slate-900 text-slate-200">
