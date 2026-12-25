@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { SERVER_URL } from '../../context/AuthContext';
+import { SERVER_URL, buildApiUrl } from '../../context/AuthContext';
+import { loadPivotLevels } from '../../utils/storage';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -12,6 +13,7 @@ import {
   Legend as ChartLegend,
   Filler
 } from 'chart.js';
+import annotationPlugin from 'chartjs-plugin-annotation';
 import { Line } from 'react-chartjs-2';
 
 ChartJS.register(
@@ -22,7 +24,8 @@ ChartJS.register(
   Title,
   ChartTooltip,
   ChartLegend,
-  Filler
+  Filler,
+  annotationPlugin
 );
 
 import {
@@ -34,7 +37,9 @@ import {
   fetchPaperTradingConfig,
   updatePaperTradingConfig,
   fetchAllIndicesStatus,
-  fetchEmaCandles
+  fetchEmaCandles,
+  fetchPaperExecutionLog,
+  PaperExecutionEvent
 } from '../../services/paperTradingApi';
 import {
   Play,
@@ -43,7 +48,9 @@ import {
   TrendingUp,
   Activity,
   Clock,
-  X
+  X,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 const INDICES = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY'];
@@ -71,6 +78,14 @@ export const PaperTradingPage: React.FC = () => {
   const [candles2m, setCandles2m] = useState<EmaCandle[]>([]);
   const [candles1m, setCandles1m] = useState<EmaCandle[]>([]);
   const [emaStatusData, setEmaStatusData] = useState<any>(null);
+  const [executionEvents, setExecutionEvents] = useState<PaperExecutionEvent[]>([]);
+  const [dashboardOiLevels, setDashboardOiLevels] = useState<{
+    r1?: number | null;
+    r2?: number | null;
+    s1?: number | null;
+    s2?: number | null;
+  }>({});
+  const [showRsLevels, setShowRsLevels] = useState<boolean>(true);
 
   const [isActionLoading, setIsActionLoading] = useState<boolean>(false);
   const [isConfigOpen, setIsConfigOpen] = useState<boolean>(false);
@@ -81,11 +96,15 @@ export const PaperTradingPage: React.FC = () => {
   // 1. Initial Load & Background Polling Fallback
   const loadInitialData = useCallback(async () => {
     try {
-      const [resStatus, resConfig, resAll, resCandles] = await Promise.allSettled([
+      const [resStatus, resConfig, resAll, resCandles, resExecutionLog, resDashData] = await Promise.allSettled([
         fetchPaperTradingStatus(selectedIndex),
         fetchPaperTradingConfig(selectedIndex),
         fetchAllIndicesStatus(),
-        fetchEmaCandles(selectedIndex, '5m')
+        fetchEmaCandles(selectedIndex, '5m'),
+        fetchPaperExecutionLog(selectedIndex, 100),
+        fetch(buildApiUrl(`/api/data?index=${encodeURIComponent(selectedIndex)}`)).then((r) =>
+          r.ok ? r.json() : null
+        )
       ]);
       if (resStatus.status === 'fulfilled' && resStatus.value.success) {
         setStatus(resStatus.value.status);
@@ -103,12 +122,24 @@ export const PaperTradingPage: React.FC = () => {
         setCandles1m(resCandles.value.candles_1m || []);
         setEmaStatusData(resCandles.value.ema_status || null);
       }
+      if (resExecutionLog.status === 'fulfilled' && resExecutionLog.value.success) {
+        setExecutionEvents(resExecutionLog.value.events || []);
+      }
+      if (resDashData.status === 'fulfilled' && resDashData.value?.success) {
+        setDashboardOiLevels({
+          r1: resDashData.value.current_max_ce ?? null,
+          r2: resDashData.value.current_second_ce ?? null,
+          s1: resDashData.value.current_max_pe ?? null,
+          s2: resDashData.value.current_second_pe ?? null,
+        });
+      }
     } catch (err) {
       console.error('Error fetching strategy data:', err);
     }
   }, [selectedIndex]);
 
   useEffect(() => {
+    setDashboardOiLevels({});
     loadInitialData();
     const interval = setInterval(() => loadInitialData(), 3000);
     return () => clearInterval(interval);
@@ -230,6 +261,220 @@ export const PaperTradingPage: React.FC = () => {
 
   const v4Decision = status?.latest_decision;
   const v4Levels = v4Decision?.diagnostics?.levels;
+  const userPivotLevels = useMemo(() => {
+    try {
+      return loadPivotLevels(selectedIndex) || {};
+    } catch {
+      return {};
+    }
+  }, [selectedIndex, emaCandles.length]);
+
+  // Resolve dashboard-equivalent Resistance (R1/R2) & Support (S1/S2) levels
+  const chartLevels = useMemo(() => {
+    let r1: number | null = v4Levels?.r1 ?? dashboardOiLevels.r1 ?? null;
+    const r2: number | null = v4Levels?.r2 ?? dashboardOiLevels.r2 ?? null;
+    let s1: number | null = v4Levels?.s1 ?? dashboardOiLevels.s1 ?? null;
+    const s2: number | null = v4Levels?.s2 ?? dashboardOiLevels.s2 ?? null;
+
+    if (r1 != null && s1 != null && r1 < s1) {
+      [r1, s1] = [s1, r1];
+    }
+
+    return {
+      r1,
+      r2,
+      s1,
+      s2,
+      userR1: typeof userPivotLevels.r1 === 'number' ? userPivotLevels.r1 : null,
+      userR2: typeof userPivotLevels.r2 === 'number' ? userPivotLevels.r2 : null,
+      userPivot: typeof userPivotLevels.pivot === 'number' ? userPivotLevels.pivot : null,
+      userS1: typeof userPivotLevels.s1 === 'number' ? userPivotLevels.s1 : null,
+      userS2: typeof userPivotLevels.s2 === 'number' ? userPivotLevels.s2 : null,
+    };
+  }, [v4Levels, dashboardOiLevels, userPivotLevels]);
+
+  const emaLevelAnnotations = useMemo(() => {
+    if (!showRsLevels) return {};
+    const annotations: Record<string, any> = {};
+
+    if (chartLevels.r2) {
+      annotations.r2Line = {
+        type: 'line' as const,
+        yMin: chartLevels.r2,
+        yMax: chartLevels.r2,
+        borderColor: '#991B1B',
+        borderWidth: 2,
+        borderDash: [10, 5],
+        label: {
+          display: true,
+          content: `R2: ${chartLevels.r2}`,
+          position: 'start' as const,
+          backgroundColor: '#991B1B',
+          color: '#FFFFFF',
+          padding: 4,
+          font: { size: 9, weight: 'bold' as const },
+        },
+      };
+    }
+    if (chartLevels.r1) {
+      annotations.r1Line = {
+        type: 'line' as const,
+        yMin: chartLevels.r1,
+        yMax: chartLevels.r1,
+        borderColor: '#EF4444',
+        borderWidth: 2,
+        borderDash: [10, 5],
+        label: {
+          display: true,
+          content: `R1: ${chartLevels.r1}`,
+          position: 'start' as const,
+          backgroundColor: '#EF4444',
+          color: '#FFFFFF',
+          padding: 4,
+          font: { size: 9, weight: 'bold' as const },
+        },
+      };
+    }
+    if (chartLevels.s1) {
+      annotations.s1Line = {
+        type: 'line' as const,
+        yMin: chartLevels.s1,
+        yMax: chartLevels.s1,
+        borderColor: '#10B981',
+        borderWidth: 2,
+        borderDash: [10, 5],
+        label: {
+          display: true,
+          content: `S1: ${chartLevels.s1}`,
+          position: 'start' as const,
+          backgroundColor: '#10B981',
+          color: '#FFFFFF',
+          padding: 4,
+          font: { size: 9, weight: 'bold' as const },
+        },
+      };
+    }
+    if (chartLevels.s2) {
+      annotations.s2Line = {
+        type: 'line' as const,
+        yMin: chartLevels.s2,
+        yMax: chartLevels.s2,
+        borderColor: '#047857',
+        borderWidth: 2,
+        borderDash: [10, 5],
+        label: {
+          display: true,
+          content: `S2: ${chartLevels.s2}`,
+          position: 'start' as const,
+          backgroundColor: '#047857',
+          color: '#FFFFFF',
+          padding: 4,
+          font: { size: 9, weight: 'bold' as const },
+        },
+      };
+    }
+    if (chartLevels.userR2) {
+      annotations.userR2Line = {
+        type: 'line' as const,
+        yMin: chartLevels.userR2,
+        yMax: chartLevels.userR2,
+        borderColor: '#DC2626',
+        borderWidth: 2,
+        label: {
+          display: true,
+          content: `User R2: ${chartLevels.userR2}`,
+          position: 'end' as const,
+          backgroundColor: '#DC2626',
+          color: '#FFFFFF',
+          padding: 3,
+          font: { size: 8, weight: 'bold' as const },
+        },
+      };
+    }
+    if (chartLevels.userR1) {
+      annotations.userR1Line = {
+        type: 'line' as const,
+        yMin: chartLevels.userR1,
+        yMax: chartLevels.userR1,
+        borderColor: '#EF4444',
+        borderWidth: 2,
+        label: {
+          display: true,
+          content: `User R1: ${chartLevels.userR1}`,
+          position: 'end' as const,
+          backgroundColor: '#EF4444',
+          color: '#FFFFFF',
+          padding: 3,
+          font: { size: 8, weight: 'bold' as const },
+        },
+      };
+    }
+    if (chartLevels.userPivot) {
+      annotations.userPivotLine = {
+        type: 'line' as const,
+        yMin: chartLevels.userPivot,
+        yMax: chartLevels.userPivot,
+        borderColor: '#FBBF24',
+        borderWidth: 2,
+        label: {
+          display: true,
+          content: `Pivot: ${chartLevels.userPivot}`,
+          position: 'center' as const,
+          backgroundColor: '#FBBF24',
+          color: '#000000',
+          padding: 3,
+          font: { size: 8, weight: 'bold' as const },
+        },
+      };
+    }
+    if (chartLevels.userS1) {
+      annotations.userS1Line = {
+        type: 'line' as const,
+        yMin: chartLevels.userS1,
+        yMax: chartLevels.userS1,
+        borderColor: '#10B981',
+        borderWidth: 2,
+        label: {
+          display: true,
+          content: `User S1: ${chartLevels.userS1}`,
+          position: 'end' as const,
+          backgroundColor: '#10B981',
+          color: '#FFFFFF',
+          padding: 3,
+          font: { size: 8, weight: 'bold' as const },
+        },
+      };
+    }
+    if (chartLevels.userS2) {
+      annotations.userS2Line = {
+        type: 'line' as const,
+        yMin: chartLevels.userS2,
+        yMax: chartLevels.userS2,
+        borderColor: '#047857',
+        borderWidth: 2,
+        label: {
+          display: true,
+          content: `User S2: ${chartLevels.userS2}`,
+          position: 'end' as const,
+          backgroundColor: '#047857',
+          color: '#FFFFFF',
+          padding: 3,
+          font: { size: 8, weight: 'bold' as const },
+        },
+      };
+    }
+
+    return annotations;
+  }, [showRsLevels, chartLevels]);
+  const formatAuditTime = (timestamp?: string) => timestamp
+    ? new Date(timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'medium' })
+    : '—';
+  const eventLabel = (event: PaperExecutionEvent) => {
+    if (event.event_type === 'ENTRY_FILLED') return `Opened ${event.stage === 1 ? 'stage 1' : 'position'}`;
+    if (event.event_type === 'SCALE_IN_FILLED') return `Added stage ${event.stage}`;
+    if (event.event_type === 'EXIT_FILLED') return 'Closed all lots';
+    return event.event_type === 'ENTRY_SKIPPED' ? 'Entry skipped' : 'Scale-in skipped';
+  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 font-sans">
@@ -622,6 +867,68 @@ export const PaperTradingPage: React.FC = () => {
           </div>
         )}
 
+        {/* ── Durable paper execution audit trail ─────────────────────────── */}
+        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <h2 className="text-sm font-black text-white uppercase tracking-wider">Paper Trade Audit Log · {selectedIndex}</h2>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Persisted fills, skipped orders, prices, stage triggers and every exit reason for debugging.
+              </p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{executionEvents.length} events</span>
+          </div>
+
+          {executionEvents.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-slate-800 bg-slate-950/50 p-6 text-center text-xs text-slate-500">
+              No paper execution events yet. The first entry, scale-in, skipped order or exit will appear here.
+            </div>
+          ) : (
+            <div className="max-h-[520px] overflow-auto rounded-lg border border-slate-800">
+              <table className="w-full min-w-[1000px] text-xs">
+                <thead className="sticky top-0 bg-slate-950 text-slate-400">
+                  <tr className="border-b border-slate-800">
+                    <th className="px-3 py-2 text-left font-bold">Time</th>
+                    <th className="px-3 py-2 text-left font-bold">Event / reason</th>
+                    <th className="px-3 py-2 text-left font-bold">Trade</th>
+                    <th className="px-3 py-2 text-right font-bold">Entry / exit</th>
+                    <th className="px-3 py-2 text-right font-bold">Spot</th>
+                    <th className="px-3 py-2 text-right font-bold">Qty</th>
+                    <th className="px-3 py-2 text-right font-bold">P&L</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {executionEvents.map((event, index) => (
+                    <tr key={event._id || `${event.timestamp}-${index}`} className="border-b border-slate-800/70 last:border-0 hover:bg-slate-800/40">
+                      <td className="px-3 py-2 text-slate-400 whitespace-nowrap">{formatAuditTime(event.timestamp)}</td>
+                      <td className="px-3 py-2">
+                        <div className={event.event_type.includes('SKIPPED') ? 'font-bold text-amber-300' : event.event_type === 'EXIT_FILLED' ? 'font-bold text-rose-300' : 'font-bold text-emerald-300'}>
+                          {eventLabel(event)}
+                        </div>
+                        <div className="mt-0.5 text-slate-500">
+                          {String(event.exit_detail || event.reason || event.trigger || V4_RULE_LABELS[String(event.rule)] || 'Signal confirmed').replace(/_/g, ' ')}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 text-slate-300">
+                        <div>{event.rule || '—'} · {event.strike ?? '—'} {event.side || ''}</div>
+                        <div className="mt-0.5 font-mono text-[10px] text-slate-500">{event.signal_id || '—'}</div>
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-slate-300">
+                        {event.exit_price != null ? `₹${event.exit_price.toFixed(2)} exit` : event.entry_ask != null ? `₹${event.entry_ask.toFixed(2)} ask` : '—'}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-slate-300">{event.spot != null ? `₹${event.spot.toLocaleString('en-IN')}` : '—'}</td>
+                      <td className="px-3 py-2 text-right font-mono text-slate-300">{event.quantity != null ? `${event.quantity} (${event.lots ?? 0}L)` : '—'}</td>
+                      <td className={`px-3 py-2 text-right font-mono font-bold ${event.realized_pnl == null ? 'text-slate-500' : event.realized_pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {event.realized_pnl != null ? `${event.realized_pnl >= 0 ? '+' : ''}₹${event.realized_pnl.toFixed(2)}` : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
         {/* ── Authoritative 9 EMA & Candlestick Stream Diagnostic Panel ──────── */}
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
@@ -742,6 +1049,19 @@ export const PaperTradingPage: React.FC = () => {
                 </span>
               </div>
               <div className="flex items-center gap-2 text-[10px] font-mono text-slate-400">
+                <button
+                  type="button"
+                  onClick={() => setShowRsLevels((prev) => !prev)}
+                  className={`px-2 py-0.5 rounded border flex items-center gap-1 transition-colors ${
+                    showRsLevels
+                      ? 'bg-emerald-950/60 border-emerald-700/70 text-emerald-300'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="Toggle R1/R2/S1/S2 resistance and support lines on the EMA chart"
+                >
+                  {showRsLevels ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                  <span>R/S Levels: {showRsLevels ? 'ON' : 'OFF'}</span>
+                </button>
                 <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-cyan-400">
                   Live Provisional EMA Active
                 </span>
@@ -749,7 +1069,7 @@ export const PaperTradingPage: React.FC = () => {
             </div>
 
             {emaCandles.length > 0 ? (
-              <div className="h-64 w-full">
+              <div className="h-72 w-full">
                 <Line
                   data={{
                     labels: emaCandles.map((c) => {
@@ -823,6 +1143,9 @@ export const PaperTradingPage: React.FC = () => {
                     },
                     plugins: {
                       legend: { display: false },
+                      annotation: {
+                        annotations: emaLevelAnnotations,
+                      },
                       tooltip: {
                         backgroundColor: '#0f172a',
                         titleColor: '#e2e8f0',

@@ -264,6 +264,39 @@ export interface SignalAuditResponse {
   audits: V4Decision[];
 }
 
+export interface PaperExecutionEvent {
+  _id?: string;
+  event_type: 'ENTRY_FILLED' | 'ENTRY_SKIPPED' | 'SCALE_IN_FILLED' | 'SCALE_IN_SKIPPED' | 'EXIT_FILLED';
+  timestamp: string;
+  index: string;
+  signal_id?: string;
+  rule?: V4RuleId | string;
+  side?: string;
+  strike?: number | null;
+  stage?: number;
+  trigger?: string;
+  reason?: string;
+  spot?: number;
+  entry_ask?: number;
+  quote_bid?: number;
+  exit_price?: number;
+  avg_entry_price?: number;
+  quantity?: number;
+  lots?: number;
+  realized_pnl?: number;
+  holding_seconds?: number;
+  exit_detail?: string | null;
+  decision_diagnostics?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface PaperExecutionLogResponse {
+  success: boolean;
+  index: string;
+  total: number;
+  events: PaperExecutionEvent[];
+}
+
 export const fetchAllIndicesStatus = async (): Promise<AllIndicesResponse> => {
   const res = await fetch(buildApiUrl('/api/paper-trading/all-indices'));
   if (!res.ok) throw new Error(`All indices status failed: ${res.status}`);
@@ -299,5 +332,17 @@ export const fetchSignalAudit = async (
   url.searchParams.set('limit', String(limit));
   const res = await fetch(url.toString());
   if (!res.ok) throw new Error(`Signal audit failed: ${res.status}`);
+  return res.json();
+};
+
+export const fetchPaperExecutionLog = async (
+  index: string = 'NIFTY',
+  limit: number = 100
+): Promise<PaperExecutionLogResponse> => {
+  const url = new URL(buildApiUrl('/api/paper-trading/execution-log'));
+  url.searchParams.set('index', index);
+  url.searchParams.set('limit', String(limit));
+  const res = await fetch(url.toString());
+  if (!res.ok) throw new Error(`Paper execution log failed: ${res.status}`);
   return res.json();
 };

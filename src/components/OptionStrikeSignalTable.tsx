@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 
 export interface StrikeRowSignal {
   strike: number;
@@ -107,6 +108,26 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
   s2: s2Raw,
   onRowClick,
 }) => {
+  const [isTableHidden, setIsTableHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('option_chain_table_hidden') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleTableVisibility = () => {
+    setIsTableHidden((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('option_chain_table_hidden', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
   if (!strikeChain || !Array.isArray(strikeChain) || strikeChain.length === 0) {
     return null;
   }
@@ -472,7 +493,7 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
       `}</style>
 
       {/* Header bar with Index, Spot Price, Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-gray-700/80">
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${isTableHidden ? '' : 'pb-3 mb-3 border-b border-gray-700/80'}`}>
         <div className="flex items-center gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -542,10 +563,26 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
           <span className="px-2.5 py-1 rounded text-xs font-bold bg-orange-500/20 text-orange-400 border border-orange-500/30">
             {selectedIndex}
           </span>
+
+          <button
+            type="button"
+            onClick={toggleTableVisibility}
+            aria-expanded={!isTableHidden}
+            title={isTableHidden ? 'Show 21-strike Option Chain table' : 'Hide 21-strike Option Chain table'}
+            className={`px-3 py-1 rounded text-xs font-bold flex items-center gap-1.5 border transition-colors ${
+              isTableHidden
+                ? 'bg-blue-600 hover:bg-blue-500 text-white border-blue-500'
+                : 'bg-gray-800 hover:bg-gray-700 text-gray-200 border-gray-600'
+            }`}
+          >
+            {isTableHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            <span>{isTableHidden ? 'Show Table' : 'Hide Table'}</span>
+          </button>
         </div>
       </div>
 
       {/* Table */}
+      {!isTableHidden && (
       <div className="overflow-x-auto rounded-lg border border-gray-700/70">
         <table className="w-full text-center text-xs sm:text-[13px] border-collapse">
           <thead>
@@ -957,6 +994,7 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 };
