@@ -183,6 +183,8 @@ export const PaperTradingPage: React.FC = () => {
         virtual_capital: Number(configForm.virtual_capital ?? config?.virtual_capital ?? 500000),
         max_daily_loss: Number(configForm.max_daily_loss ?? config?.max_daily_loss ?? 10000),
         max_daily_trades: Number(configForm.max_daily_trades ?? config?.max_daily_trades ?? 10),
+        max_quote_age_seconds: Number(configForm.max_quote_age_seconds ?? config?.max_quote_age_seconds ?? 30),
+        v4_max_spread_ticks: Number(configForm.v4_max_spread_ticks ?? config?.v4_max_spread_ticks ?? 10),
       } as Partial<StrategyConfig> & { broadcast: boolean; index: string });
       if (res.success) {
         setConfig(res.config);
@@ -523,6 +525,11 @@ export const PaperTradingPage: React.FC = () => {
                 )}
                 <span>Signal ID: {v4Decision.entry_intent.signal_id}</span>
               </div>
+              {v4Decision.entry_intent.legs?.map((leg, i) => (
+                <p key={i} className="text-xs font-mono text-slate-300">
+                  {leg.transaction} {leg.strike} {leg.side} · {leg.expiry} · ₹{leg.planned_price.toFixed(2)}
+                </p>
+              ))}
             </div>
           ) : (
             <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 space-y-2">
@@ -539,6 +546,15 @@ export const PaperTradingPage: React.FC = () => {
                   {v4Decision.diagnostics.setups
                     .map((rule) => `${rule} ${V4_RULE_LABELS[rule] || ''}`)
                     .join(' · ')}
+                </p>
+              )}
+              {v4Decision?.diagnostics?.reason && (
+                <p className="text-xs text-amber-300">Selection: {v4Decision.diagnostics.reason.replace(/_/g, ' ')}</p>
+              )}
+              {v4Decision?.diagnostics?.rejections && (
+                <p className="text-xs text-slate-400">
+                  Rejected strikes: {Object.entries(v4Decision.diagnostics.rejections)
+                    .map(([reason, count]) => `${reason.replace(/_/g, ' ')} (${count})`).join(' · ') || 'None'}
                 </p>
               )}
             </div>
@@ -583,11 +599,24 @@ export const PaperTradingPage: React.FC = () => {
                   <span>Deployed: ₹{status.paper_execution.open_position.deployed_capital.toLocaleString('en-IN')} / ₹{status.paper_execution.open_position.max_deployable_capital.toLocaleString('en-IN')}</span>
                   <span>Stages filled: [{status.paper_execution.open_position.filled_stages.join(', ')}]</span>
                 </div>
+                {status.paper_execution.last_action_note === 'EXIT_WAITING_FOR_NSE_QUOTE' && (
+                  <p className="text-xs text-amber-300">Exit pending until an executable NSE quote arrives.</p>
+                )}
               </div>
             ) : (
               <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400 flex flex-wrap justify-between gap-2">
                 <span>No open simulated position · {status.paper_execution.last_action_note}</span>
                 <span>Trades: {status.paper_execution.total_trades} (W:{status.paper_execution.winning_trades} / L:{status.paper_execution.losing_trades})</span>
+              </div>
+            )}
+            {!!status.paper_execution.skipped_events?.length && (
+              <div className="space-y-1 rounded-lg border border-amber-900 bg-amber-950/20 p-3">
+                <p className="text-xs font-bold text-amber-300">Recent skipped fills</p>
+                {[...status.paper_execution.skipped_events].reverse().map((event, i) => (
+                  <p key={i} className="text-xs text-slate-300">
+                    {event.timestamp} · {event.rule} · Stage {event.stage} · {event.reason.replace(/_/g, ' ')}
+                  </p>
+                ))}
               </div>
             )}
           </div>
@@ -939,6 +968,25 @@ export const PaperTradingPage: React.FC = () => {
                   onChange={(e) => setConfigForm({ ...configForm, max_daily_loss: Number(e.target.value) })}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white font-mono"
                 />
+              </div>
+              <div>
+                <label htmlFor="maxSpreadTicks" className="text-slate-400 font-bold block mb-1">
+                  Maximum Spread (ticks of ₹0.05)
+                </label>
+                <input id="maxSpreadTicks" type="number" min="1" max="20" step="1"
+                  value={configForm.v4_max_spread_ticks ?? 10}
+                  onChange={(e) => setConfigForm({ ...configForm, v4_max_spread_ticks: Number(e.target.value) })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white font-mono" />
+                <p className="text-slate-500 mt-1">The 1.5% spread cap also applies.</p>
+              </div>
+              <div>
+                <label htmlFor="maxQuoteAge" className="text-slate-400 font-bold block mb-1">
+                  Maximum NSE Quote Age (seconds)
+                </label>
+                <input id="maxQuoteAge" type="number" min="5" max="60" step="1"
+                  value={configForm.max_quote_age_seconds ?? 30}
+                  onChange={(e) => setConfigForm({ ...configForm, max_quote_age_seconds: Number(e.target.value) })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white font-mono" />
               </div>
               <div>
                 <label htmlFor="maxDailyTrades" className="text-slate-400 font-bold block mb-1">

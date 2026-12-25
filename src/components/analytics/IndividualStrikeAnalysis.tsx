@@ -581,13 +581,13 @@ export const IndividualStrikeAnalysis: React.FC<IndividualStrikeAnalysisProps> =
           <div className="bg-slate-950 p-2 rounded border border-slate-800">
             <span className="text-[10px] text-slate-500 uppercase block">Delta / Gamma</span>
             <span className="font-bold text-slate-100">
-              Δ {latestPoint.delta.toFixed(2)} | Γ {latestPoint.gamma.toFixed(5)}
+              Δ {(latestPoint.delta ?? 0).toFixed(2)} | Γ {(latestPoint.gamma ?? 0).toFixed(5)}
             </span>
           </div>
           <div className="bg-slate-950 p-2 rounded border border-slate-800">
             <span className="text-[10px] text-slate-500 uppercase block">IV (%) / Vega</span>
             <span className="font-bold text-pink-400">
-              {latestPoint.iv > 0 ? `${latestPoint.iv.toFixed(1)}%` : '—'} | ν {latestPoint.vega.toFixed(2)}
+              {`${(latestPoint.iv ?? 0).toFixed(2)}%`} | ν {(latestPoint.vega ?? 0).toFixed(2)}
             </span>
           </div>
           <div className="bg-slate-950 p-2 rounded border border-slate-800">

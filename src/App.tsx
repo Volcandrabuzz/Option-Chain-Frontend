@@ -1003,7 +1003,7 @@ function Dashboard() {
         data: alignSeries(underlyingArray, targetLen),
         borderColor: '#FFFFFF',
         backgroundColor: 'rgba(255, 255, 255, 0.1)',
-        borderWidth: 2,
+        borderWidth: 1.25,
         fill: false,
         tension: 0,
         pointRadius: 0,
@@ -1019,8 +1019,8 @@ function Dashboard() {
         data: alignSeries(futuresDiffArray, targetLen),
         borderColor: '#FCD34D',
         backgroundColor: 'rgba(252, 211, 77, 0.1)',
-        borderWidth: 2,
-        borderDash: [5, 3],
+        borderWidth: 1.25,
+        borderDash: [4, 3],
         fill: false,
         tension: 0,
         pointRadius: 0,
@@ -1050,7 +1050,7 @@ function Dashboard() {
         data: aligned.map(val => val / 5),
         borderColor: '#FFFFFF',
         backgroundColor: 'rgba(255, 255, 255, 0.1)',
-        borderWidth: 3,
+        borderWidth: 2,
         fill: false,
         tension: 0,
         pointRadius: 0,
@@ -1068,8 +1068,8 @@ function Dashboard() {
         data: aligned.map(val => val / 5),
         borderColor: '#FCD34D',
         backgroundColor: 'rgba(252, 211, 77, 0.1)',
-        borderWidth: 3,
-        borderDash: [5, 3],
+        borderWidth: 2,
+        borderDash: [4, 3],
         fill: false,
         tension: 0,
         pointRadius: 0,
@@ -1739,23 +1739,23 @@ function Dashboard() {
                     <div className="space-y-0.5 text-xs">
                       <div className="flex justify-between">
                         <span className="text-gray-300">IV:</span>
-                        <span className="font-semibold text-blue-300">{greeks.iv > 0 ? `${greeks.iv.toFixed(2)}%` : '—'}</span>
+                        <span className="font-semibold text-blue-300">{`${(greeks.iv ?? 0).toFixed(2)}%`}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Δ:</span>
-                        <span className="font-semibold text-green-300">{greeks.delta > 0 ? '+' : ''}{greeks.delta.toFixed(3)}</span>
+                        <span className="font-semibold text-green-300">{(greeks.delta ?? 0) > 0 ? '+' : ''}{(greeks.delta ?? 0).toFixed(3)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Γ:</span>
-                        <span className="font-semibold text-purple-300">{greeks.gamma.toFixed(4)}</span>
+                        <span className="font-semibold text-purple-300">{(greeks.gamma ?? 0).toFixed(4)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Θ:</span>
-                        <span className="font-semibold text-red-300">{greeks.theta < 0 ? '' : '+'}{greeks.theta.toFixed(2)}</span>
+                        <span className="font-semibold text-red-300">{(greeks.theta ?? 0) < 0 ? '' : '+'}{(greeks.theta ?? 0).toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">ν:</span>
-                        <span className="font-semibold text-yellow-300">{greeks.vega.toFixed(3)}</span>
+                        <span className="font-semibold text-yellow-300">{(greeks.vega ?? 0).toFixed(3)}</span>
                       </div>
                     </div>
                   </div>
@@ -1837,23 +1837,23 @@ function Dashboard() {
                     <div className="space-y-0.5 text-xs">
                       <div className="flex justify-between">
                         <span className="text-gray-300">IV:</span>
-                        <span className="font-semibold text-blue-300">{greeks.iv > 0 ? `${greeks.iv.toFixed(2)}%` : '—'}</span>
+                        <span className="font-semibold text-blue-300">{`${(greeks.iv ?? 0).toFixed(2)}%`}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Δ:</span>
-                        <span className="font-semibold text-green-300">{greeks.delta > 0 ? '+' : ''}{greeks.delta.toFixed(3)}</span>
+                        <span className="font-semibold text-green-300">{(greeks.delta ?? 0) > 0 ? '+' : ''}{(greeks.delta ?? 0).toFixed(3)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Γ:</span>
-                        <span className="font-semibold text-purple-300">{greeks.gamma.toFixed(4)}</span>
+                        <span className="font-semibold text-purple-300">{(greeks.gamma ?? 0).toFixed(4)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Θ:</span>
-                        <span className="font-semibold text-red-300">{greeks.theta < 0 ? '' : '+'}{greeks.theta.toFixed(2)}</span>
+                        <span className="font-semibold text-red-300">{(greeks.theta ?? 0) < 0 ? '' : '+'}{(greeks.theta ?? 0).toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">ν:</span>
-                        <span className="font-semibold text-yellow-300">{greeks.vega.toFixed(3)}</span>
+                        <span className="font-semibold text-yellow-300">{(greeks.vega ?? 0).toFixed(3)}</span>
                       </div>
                     </div>
                   </div>
