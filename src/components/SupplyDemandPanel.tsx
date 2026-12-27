@@ -109,7 +109,7 @@ export default function SupplyDemandPanel({ symbol }: { symbol: string }) {
 
   return (
     <section
-      className="bg-gray-900 rounded-xl p-5 border border-gray-700/80 shadow-2xl space-y-4"
+      className="bg-gray-900 rounded-xl p-5 border border-gray-700/80 shadow-2xl space-y-4 mb-6"
       aria-label="Supply and demand"
     >
       {/* Header Bar */}
