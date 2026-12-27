@@ -261,7 +261,7 @@ export default function OrderBlocksPanel({ symbol }: { symbol: string }) {
     'w-16 rounded-md border border-gray-700 bg-gray-900 px-2 py-1 text-xs font-mono text-white focus:border-blue-500 focus:outline-none';
 
   return (
-    <section className="bg-gray-900 rounded-xl p-5 border border-gray-700/80 shadow-2xl space-y-4">
+    <section className="bg-gray-900 rounded-xl p-5 border border-gray-700/80 shadow-2xl space-y-4 mb-6">
       {/* Header Bar */}
       <div
         className={`flex flex-wrap items-center justify-between gap-3 ${
