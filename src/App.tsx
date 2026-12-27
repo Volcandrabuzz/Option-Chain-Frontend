@@ -6,6 +6,8 @@ import {
 } from "./utils/storage";
 
 import PivotDialog from './components/PivotDialog';
+import OrderBlocksPanel from './components/OrderBlocksPanel';
+import SupplyDemandPanel from './components/SupplyDemandPanel';
 import TotalsBipolarMonitor, { TotalsMonitorData } from './components/TotalsBipolarMonitor';
 import OptionStrikeSignalTable, { StrikeRowSignal } from './components/OptionStrikeSignalTable';
 import OIStrikeMonitor, { OIStrikeMonitorPayload } from './components/OIStrikeMonitor';
@@ -18,7 +20,7 @@ import Register from './pages/Register';
 import TradeJournal from './pages/TradeJournal';
 import { AnalyticsPage } from './pages/Analytics/AnalyticsPage';
 import { PaperTradingPage } from './pages/PaperTrading/PaperTradingPage';
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { BrowserRouter, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
 import { AuthProvider, useAuth, SERVER_URL } from './context/AuthContext';
@@ -36,7 +38,7 @@ import {
 import annotationPlugin from 'chartjs-plugin-annotation';
 import zoomPlugin from 'chartjs-plugin-zoom';
 import { Line } from 'react-chartjs-2';
-import { Activity, Wifi, WifiOff, RefreshCw, ChevronDown, LogOut, BookOpen, Volume2, VolumeX, Bell, BarChart2, Eye, EyeOff, Maximize2, Minimize2 } from 'lucide-react';
+import { Activity, Wifi, WifiOff, RefreshCw, ChevronDown, LogOut, BookOpen, Volume2, VolumeX, Bell, BarChart2, Eye, EyeOff } from 'lucide-react';
 import { playCrossoverBeep, testBeepSound } from './utils/audioAlert';
 
 ChartJS.register(
@@ -251,7 +253,6 @@ function Dashboard() {
   const [indexLoading, setIndexLoading] = useState<{ [key: string]: boolean }>({});
 
   const [futuresDiffArray, setFuturesDiffArray] = useState<number[]>([]);
-  const [firstFetchFutures, setFirstFetchFutures] = useState<number>(0);
   const [totalsData, setTotalsData] = useState<TotalsMonitorData | null>(null);
   const [strikeChain, setStrikeChain] = useState<StrikeRowSignal[]>([]);
   const [oiStrikeMonitor, setOiStrikeMonitor] = useState<OIStrikeMonitorPayload | null>(null);
@@ -375,7 +376,6 @@ function Dashboard() {
       setUnderlyingArray([]);
       setFuturesDiffArray([]);
       setFirstFetchIndexValue(0);
-      setFirstFetchFutures(0);
       setTotalsData(null);
       setStrikeChain([]);
       setOiStrikeMonitor(null);
@@ -457,7 +457,6 @@ function Dashboard() {
       }
 
       if (response.futures_diff_array) setFuturesDiffArray(response.futures_diff_array);
-      if (response.first_fetch_futures) setFirstFetchFutures(response.first_fetch_futures);
       if (response.totals_monitor) setTotalsData(response.totals_monitor);
       if (response.strike_chain) setStrikeChain(response.strike_chain);
       if (response.oi_strike_monitor) setOiStrikeMonitor(response.oi_strike_monitor);
@@ -599,10 +598,6 @@ function Dashboard() {
         setFirstFetchIndexValue(response.first_fetch_underlying);
       }
 
-      if (response.first_fetch_futures) {
-        setFirstFetchFutures(response.first_fetch_futures);
-      }
-
       if (response.index_value) {
         setIndexValue(response.index_value);
       }
@@ -721,7 +716,6 @@ function Dashboard() {
         if (response.pe_oi_arrays) setPeArrays(response.pe_oi_arrays);
         if (response.underlying_diff_array) setUnderlyingArray(response.underlying_diff_array);
         if (response.futures_diff_array) setFuturesDiffArray(response.futures_diff_array);
-        if (response.first_fetch_futures) setFirstFetchFutures(response.first_fetch_futures);
         if (response.first_fetch_underlying) {
           setFirstFetchIndexValue(response.first_fetch_underlying);
         }
@@ -813,9 +807,6 @@ function Dashboard() {
         if (result.first_fetch_underlying) {
           setFirstFetchIndexValue(result.first_fetch_underlying);
           setIndexValue(result.first_fetch_underlying);
-        }
-        if (result.first_fetch_futures) {
-          setFirstFetchFutures(result.first_fetch_futures);
         }
 
         if (result.futures_diff_array) {
@@ -1868,6 +1859,8 @@ function Dashboard() {
 
         {/* Live Change in OI Strike Price Visualization (ATM ± 5 strikes) */}
         <OIStrikeMonitor data={oiStrikeMonitor} selectedIndex={selectedIndex} />
+        <OrderBlocksPanel symbol={selectedIndex} />
+        <SupplyDemandPanel symbol={selectedIndex} />
 
         {/* Options Strike Signal Table */}
         {strikeChain.length > 0 && (() => {

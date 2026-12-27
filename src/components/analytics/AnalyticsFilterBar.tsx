@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshCw, Clock, Activity, Calendar, SlidersHorizontal } from 'lucide-react';
+import { RefreshCw, Clock, Calendar, SlidersHorizontal } from 'lucide-react';
 
 interface AnalyticsFilterBarProps {
   indices: string[];
@@ -36,7 +36,6 @@ export const AnalyticsFilterBar: React.FC<AnalyticsFilterBarProps> = ({
   onSelectSide,
   timestamp,
   spotPrice,
-  futuresPrice,
   atmStrike,
   isMarketHours,
   isLoading,

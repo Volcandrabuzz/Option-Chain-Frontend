@@ -75,7 +75,7 @@ interface StrikeBarTrackProps {
 }
 
 const StrikeBarTrack: React.FC<StrikeBarTrackProps> = ({
-  label, current, opening, diff, pct, maxSeen, baselineLeft, scaleMax,
+  label, diff, pct, baselineLeft, scaleMax,
 }) => {
   const absPct = Math.abs(pct);
   const isPositive = diff > 0 || (diff === 0 && pct > 0);
