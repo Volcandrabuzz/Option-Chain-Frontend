@@ -12,7 +12,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { Target, Activity, TrendingUp, TrendingDown, Clock, ShieldAlert } from 'lucide-react';
+import { Target, Activity, TrendingUp, TrendingDown, Clock } from 'lucide-react';
 
 export interface ExpectedRangeMove {
   move: number;

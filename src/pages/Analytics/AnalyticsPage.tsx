@@ -14,7 +14,6 @@ import {
   Table,
   Activity,
   Layers,
-  TrendingUp,
   AlertCircle
 } from 'lucide-react';
 

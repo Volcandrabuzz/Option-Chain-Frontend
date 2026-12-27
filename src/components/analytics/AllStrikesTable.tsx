@@ -1,16 +1,10 @@
 import React, { useState, useMemo } from 'react';
-import {
-  AllStrikesResponse,
-  StrikeRow
-} from '../../services/analyticsApi';
+import { AllStrikesResponse } from '../../services/analyticsApi';
 import {
   Search,
-  Filter,
   ArrowUpDown,
   TrendingUp,
-  TrendingDown,
   BarChart2,
-  Layers,
   Flame,
   Award,
   Zap,

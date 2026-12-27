@@ -463,10 +463,6 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
         : 'equal'
       : null;
 
-  const isCe = currentSide === 'CE';
-  const sideColor = isCe ? 'text-blue-400' : 'text-green-400';
-  const sideBg   = isCe ? 'bg-blue-500/20 border-blue-500/40' : 'bg-green-500/20 border-green-500/40';
-
   // Chart sizing — slim trading candle spacing so many candles read cleanly
   const CHART_W = Math.max(600, candles.length * 16 + 110);
   const CHART_H = 340;

@@ -81,7 +81,6 @@ interface BarTrackProps {
 const BarTrack: React.FC<BarTrackProps> = ({
   label, data, selectedIndex, baselineLeft, scaleMax, metricKey,
 }) => {
-  const current = typeof data?.current === 'number' && !isNaN(data.current) ? data.current : 0;
   const initial = typeof data?.initial === 'number' && !isNaN(data.initial) ? data.initial : 0;
   const diff = typeof data?.diff === 'number' && !isNaN(data.diff) ? data.diff : 0;
   const pct = typeof data?.pct === 'number' && !isNaN(data.pct) ? data.pct : 0;

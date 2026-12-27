@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   StrikeAnalysisResponse,
-  StrikeTimePoint,
   fetchStrikeAnalysis
 } from '../../services/analyticsApi';
 import {
@@ -17,21 +16,13 @@ import {
   Filler,
 } from 'chart.js';
 import zoomPlugin from 'chartjs-plugin-zoom';
-import { Line, Bar } from 'react-chartjs-2';
+import { Line, Bar, Chart } from 'react-chartjs-2';
 import {
   X,
   Maximize2,
   Minimize2,
   Download,
-  RotateCcw,
-  Sliders,
-  TrendingUp,
-  Activity,
-  Layers,
-  Percent,
-  Compass,
-  ArrowUpRight,
-  ArrowDownRight
+  RotateCcw
 } from 'lucide-react';
 
 ChartJS.register(
@@ -654,7 +645,8 @@ export const IndividualStrikeAnalysis: React.FC<IndividualStrikeAnalysisProps> =
             {/* Graph 2: LTP vs Volume */}
             {(activeTab === 'LTP_VOL' || activeTab === 'ALL') && (
               <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 min-h-[340px] h-[360px]">
-                <Line
+                <Chart<'line' | 'bar'>
+                  type="line"
                   ref={(ref) => { chartRefs.current['g2'] = ref; }}
                   data={dataGraph2}
                   options={commonOptions('Graph 2: LTP vs Volume (Histogram & 20-MA)', `${side} LTP (₹)`, 'Interval Volume')}

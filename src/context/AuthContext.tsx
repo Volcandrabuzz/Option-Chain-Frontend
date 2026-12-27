@@ -75,16 +75,6 @@ function isTokenExpired(token: string): boolean {
   }
 }
 
-function isTokenExpiringSoon(token: string, bufferSeconds: number = 120): boolean {
-  try {
-    const decoded: any = jwtDecode(token);
-    const now = Date.now() / 1000;
-    return decoded.exp < now + bufferSeconds;
-  } catch {
-    return true;
-  }
-}
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [tokens, setTokens] = useState<AuthTokens | null>(null);
