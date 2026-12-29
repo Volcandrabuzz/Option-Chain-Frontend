@@ -136,20 +136,12 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
   // R1 = Resistance → HIGHER strike (above ATM, appears at top of chain)
   // S1 = Support    → LOWER  strike (below ATM, appears at bottom of chain)
   // If both values exist and are inverted (r1 < s1), swap them.
-  let r1 = r1Raw;
-  let r2 = r2Raw;
-  let s1 = s1Raw;
-  let s2 = s2Raw;
-  if (
-    r1 != null && s1 != null &&
-    typeof r1 === 'number' && typeof s1 === 'number' &&
-    !isNaN(r1) && !isNaN(s1) &&
-    r1 < s1
-  ) {
-    // Swap: the higher value should be resistance (R1), lower = support (S1)
-    r1 = s1Raw;
-    s1 = r1Raw;
-  }
+  const resistance = [r1Raw, r2Raw].filter((v): v is number => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
+  const support = [s1Raw, s2Raw].filter((v): v is number => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => b - a);
+  const [r1] = resistance;
+  const [r2] = resistance.slice(1);
+  const [s1] = support;
+  const [s2] = support.slice(1);
 
   // Determine ATM strike dynamically from is_atm flag or closest to underlying
 
@@ -583,9 +575,9 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
 
       {/* Table */}
       {!isTableHidden && (
-      <div className="overflow-x-auto rounded-lg border border-gray-700/70">
-        <table className="w-full text-center text-xs sm:text-[13px] border-collapse">
-          <thead>
+      <div className="max-h-[65vh] overflow-auto rounded-lg border border-gray-700/70" tabIndex={0} aria-label="Scrollable option strike chain">
+        <table className="w-full min-w-[1100px] text-center text-xs sm:text-[13px] border-collapse">
+          <thead className="sticky top-0 z-20">
             {/* Top Header Group: PE vs STRIKE vs CE */}
             <tr className="bg-gray-950 text-gray-200 font-bold uppercase text-xs tracking-wider">
               <th colSpan={6} className="py-2.5 px-2 text-orange-400 border-b-2 border-orange-500/50 border-r-2 border-gray-700 bg-orange-950/25">

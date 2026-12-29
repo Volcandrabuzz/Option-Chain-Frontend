@@ -1866,25 +1866,10 @@ function Dashboard() {
         {strikeChain.length > 0 && (() => {
           // Determine R1/S1 and R2/S2: R1/R2 must be ABOVE ATM (resistance), S1/S2 must be BELOW ATM (support)
           // User pivot levels take priority; auto-detection enforces correct side
-          let autoR1: number | null | undefined = currentMaxCE;
-          let autoR2: number | null | undefined = currentSecondCE;
-          let autoS1: number | null | undefined = currentMaxPE;
-          let autoS2: number | null | undefined = currentSecondPE;
-          // If both auto values exist and they're on the wrong side, swap them
-          if (autoR1 != null && autoS1 != null && indexValue > 0) {
-            if (autoR1 < autoS1) {
-              // swap: the higher value is resistance, lower is support
-              [autoR1, autoS1] = [autoS1, autoR1];
-            }
-          } else if (autoR1 != null && autoS1 == null && indexValue > 0 && autoR1 < indexValue) {
-            // Only R1 available but it's below ATM → treat it as S1 instead
-            autoS1 = autoR1;
-            autoR1 = null;
-          } else if (autoS1 != null && autoR1 == null && indexValue > 0 && autoS1 > indexValue) {
-            // Only S1 available but it's above ATM → treat it as R1 instead
-            autoR1 = autoS1;
-            autoS1 = null;
-          }
+          const autoR1 = currentMaxCE;
+          const autoR2 = currentSecondCE;
+          const autoS1 = currentMaxPE;
+          const autoS2 = currentSecondPE;
           const r1Val = userPivotLevels.r1 || autoR1 || undefined;
           const r2Val = userPivotLevels.r2 || autoR2 || undefined;
           const s1Val = userPivotLevels.s1 || autoS1 || undefined;

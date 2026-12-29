@@ -435,7 +435,7 @@ export default function SupplyDemandPanel({ symbol }: { symbol: string }) {
                         'Confirmed (IST)',
                         'First retest (IST)',
                         'Invalidated (IST)',
-                        'Lineage',
+                        'Zone history',
                       ].map((label) => (
                         <th className="px-3 py-2 font-semibold" key={label}>
                           {label}
@@ -473,25 +473,13 @@ export default function SupplyDemandPanel({ symbol }: { symbol: string }) {
                             {z.end ? stamp(z.end) : '—'}
                           </td>
                           <td className="px-3 py-2">
-                            {z.zone_id && (
-                              <details>
-                                <summary className="cursor-pointer whitespace-nowrap text-sky-300">
-                                  {z.flipped ? 'Flip ' + z.flip_count : 'Original zone'}
-                                </summary>
-                                <dl className="mt-1 whitespace-nowrap text-[11px] text-gray-400">
-                                  <dt className="font-semibold">Zone ID</dt>
-                                  <dd className="font-mono">{z.zone_id}</dd>
-                                  {z.parent_zone_id && (
-                                    <>
-                                      <dt className="font-semibold mt-1">Parent zone ID</dt>
-                                      <dd className="font-mono">{z.parent_zone_id}</dd>
-                                      <dt className="font-semibold mt-1">Original zone ID</dt>
-                                      <dd className="font-mono">{z.original_zone_id}</dd>
-                                    </>
-                                  )}
-                                </dl>
-                              </details>
-                            )}
+                            <span className="whitespace-nowrap text-sky-300">
+                              {z.flipped
+                                ? (z.flip_count % 2 ? (z.side === 'Supply' ? 'Demand' : 'Supply') : z.side)
+                                  + ' → ' + z.side + ' (' + z.flip_count + ' role change' + (z.flip_count === 1 ? '' : 's') + ')'
+                                : 'Original ' + z.side.toLowerCase() + ' zone'}
+                            </span>
+                            {z.flipped && <div className="text-[11px] text-gray-400">Price broke the previous zone.</div>}
                           </td>
                         </tr>
                       ))}

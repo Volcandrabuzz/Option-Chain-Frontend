@@ -137,7 +137,7 @@ export default function SupplyDemandChart({
       <div className="rounded-lg border border-gray-800 bg-gray-950/90 p-2">
         <canvas
           ref={ref}
-          className="w-full h-80 block rounded"
+          className="w-full h-[28rem] block rounded"
           aria-label="Confirmed index candles with supply and demand zones"
           role="img"
           onPointerLeave={() => setHover(null)}

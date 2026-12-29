@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Chart as ChartJS, LinearScale, PointElement, Tooltip, type Plugin } from 'chart.js';
 import { Scatter } from 'react-chartjs-2';
-import { Clock, Eye, EyeOff } from 'lucide-react';
+import { Clock, Eye, EyeOff, Sliders } from 'lucide-react';
 import { buildApiUrl } from '../context/AuthContext';
 import ZonePriceLegend from './ZonePriceLegend';
 import { drawPriceLines, formatClose, futuresPrices, type PriceSample } from './zonePriceLines';
@@ -160,7 +160,7 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
         className="rounded border border-gray-700 px-3 py-1 text-xs text-gray-300">
         {showFutures ? 'Hide futures overlay' : 'Show futures overlay'}
       </button>
-      <div className="h-80 rounded-lg border border-gray-800 bg-gray-950/90 p-2">
+      <div className="h-[28rem] rounded-lg border border-gray-800 bg-gray-950/90 p-2">
         <Scatter
           plugins={[paint]}
           key={JSON.stringify([bars[0].time, bars[bars.length - 1], state, preview, showFutures])}
@@ -246,6 +246,7 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
 export default function OrderBlocksPanel({ symbol }: { symbol: string }) {
   const [enabled, toggle] = useState(true);
   const [preview, setPreview] = useState(true);
+  const [showSettings, setShowSettings] = useState(false);
   const [frame, setFrame] = useState('');
   const [params, setParams] = useState<Partial<Settings>>({});
   const [data, setData] = useState<Payload | null>(null);
@@ -307,6 +308,11 @@ export default function OrderBlocksPanel({ symbol }: { symbol: string }) {
           </p>
         </div>
 
+        <div className="flex items-center gap-2">
+        {enabled && <button type="button" onClick={() => setShowSettings(!showSettings)} aria-expanded={showSettings}
+          className="flex items-center gap-2 rounded-lg border border-gray-600 bg-gray-800 px-3 py-1.5 text-xs font-bold text-gray-200">
+          <Sliders className="h-3.5 w-3.5" /> Indicator Settings
+        </button>}
         <button
           type="button"
           onClick={() => toggle((prev) => !prev)}
@@ -320,6 +326,7 @@ export default function OrderBlocksPanel({ symbol }: { symbol: string }) {
           {enabled ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
           <span>{enabled ? 'Hide Indicator' : 'Show Indicator'}</span>
         </button>
+        </div>
       </div>
 
       {enabled && (
@@ -348,7 +355,9 @@ export default function OrderBlocksPanel({ symbol }: { symbol: string }) {
                     {' '}Limit {data.archive.limit.toLocaleString()} per index
                   </p>
                 )}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-800 bg-gray-950/70 px-3.5 py-2.5">
+                <div className="space-y-3 rounded-lg border border-gray-700 bg-gray-950/70 p-4">
+                {showSettings && <h3 className="text-sm font-bold text-white">Order Block Settings</h3>}
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   {/* Timeframe Segmented Pills */}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mr-1">
@@ -375,6 +384,7 @@ export default function OrderBlocksPanel({ symbol }: { symbol: string }) {
                     </div>
                   </div>
 
+                  {showSettings && <>
                   {/* Numeric Settings */}
                   <div className="flex flex-wrap items-center gap-3 text-xs text-gray-300">
                     {(['length', 'bulls', 'bears'] as const).map((k, i) => (
@@ -444,6 +454,15 @@ export default function OrderBlocksPanel({ symbol }: { symbol: string }) {
                       <span>Intrabar Preview</span>
                     </button>
                   </div>
+                  </>}
+                </div>
+                {showSettings && <div className="space-y-1 text-xs text-gray-400">
+                  <p><strong className="text-gray-200">Candle bodies</strong> uses open and close for block boundaries. Off uses the full high and low.</p>
+                  <p><strong className="text-gray-200">Polarity labels</strong> marks detected swing direction on the chart.</p>
+                  <p><strong className="text-gray-200">Intrabar preview</strong> includes the forming candle. Preview blocks can change before it closes.</p>
+                  <p><strong className="text-gray-200">Lookback</strong> controls swing detection. Bull and bear zones limit how many blocks are displayed.</p>
+                  <p>Indicator attribution · LuxAlgo · <a className="underline" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
+                </div>}
                 </div>
 
                 {data.ready ? (
@@ -459,15 +478,6 @@ export default function OrderBlocksPanel({ symbol }: { symbol: string }) {
                   <span>
                     {data.data_source} sampled index OHLC · IST ·{' '}
                     {preview && data.live ? 'Provisional candle' : 'Confirmed candles'}
-                  </span>
-                  <span>
-                    © LuxAlgo ·{' '}
-                    <a
-                      className="underline hover:text-gray-300"
-                      href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
-                    >
-                      CC BY-NC-SA 4.0
-                    </a>
                   </span>
                 </div>
               </>

@@ -419,6 +419,7 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
   selectedIndex = 'NIFTY',
 }) => {
   const chartContainerRef = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
   const [activeSide, setActiveSide] = React.useState<'CE' | 'PE'>(selected?.side ?? 'CE');
 
   useEffect(() => {
@@ -434,12 +435,13 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
     return () => window.removeEventListener('keydown', handler);
   }, [onClose]);
 
-  // Scroll chart to right-most candle whenever new data arrives
+  // Start at the latest candle when changing contracts.
   useEffect(() => {
+    followLatest.current = true;
     if (chartContainerRef.current) {
       chartContainerRef.current.scrollLeft = chartContainerRef.current.scrollWidth;
     }
-  });
+  }, [selected?.strike, activeSide]);
 
   const currentSide = activeSide;
   const entry = useMemo<StrikeVwapEntry | null>(() => {
@@ -447,6 +449,13 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
     const key = `${selected.strike}_${currentSide}`;
     return vwapData[key] ?? null;
   }, [selected, currentSide, vwapData]);
+
+  const candleCount = entry?.candles.length ?? 0;
+  const lastCandleTime = entry?.candles[candleCount - 1]?.time;
+  useEffect(() => {
+    const chart = chartContainerRef.current;
+    if (chart && followLatest.current) chart.scrollLeft = chart.scrollWidth;
+  }, [candleCount, lastCandleTime]);
 
   if (!selected) return null;
 
@@ -614,7 +623,13 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
               {/* Scrollable chart */}
               <div
                 ref={chartContainerRef}
-                className="overflow-x-auto bg-gray-950 rounded-xl border border-gray-700/60"
+                tabIndex={0}
+                aria-label="Session candles, scroll horizontally to review earlier prices"
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  followLatest.current = el.scrollWidth - el.clientWidth - el.scrollLeft < 32;
+                }}
+                className="overflow-x-scroll bg-gray-950 rounded-xl border border-gray-700/60"
               >
                 <CandleChart
                   candles={candles}
@@ -623,14 +638,14 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
                 />
               </div>
 
-              {/* Candle table (last 8 rows) */}
+              {/* Full session candle table */}
               <div className="mt-4">
                 <h4 className="text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wider">
-                  Recent Candles
+                  Session Candles
                 </h4>
-                <div className="overflow-x-auto rounded-lg border border-gray-700/60">
+                <div className="max-h-72 overflow-auto rounded-lg border border-gray-700/60">
                   <table className="w-full text-xs font-mono text-center">
-                    <thead className="bg-gray-800 text-gray-300 uppercase tracking-wider text-[10px]">
+                    <thead className="sticky top-0 z-10 bg-gray-800 text-gray-300 uppercase tracking-wider text-[10px]">
                       <tr>
                         <th className="py-2 px-3 text-left">Time</th>
                         <th className="py-2 px-3">Open</th>
@@ -642,7 +657,7 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-800/80">
-                      {[...candles].reverse().slice(0, 8).map((c, i) => {
+                      {[...candles].reverse().map((c, i) => {
                         const bull = c.close >= c.open;
                         return (
                           <tr key={i} className={i === 0 ? 'bg-gray-800/60' : ''}>
