@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { interval, money, stamp, status, type Appearance, type Candle, type Zone } from './supplyDemandView';
 import ZonePriceLegend from './ZonePriceLegend';
 import { drawPriceLines, futuresPrices } from './zonePriceLines';
+import { zonePixels } from './zoneGeometry';
 
 const left = 8, right = 76, top = 12, bottom = 32;
 
@@ -16,6 +17,7 @@ export default function SupplyDemandChart({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const [showFutures, setShowFutures] = useState(false);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -31,7 +33,7 @@ export default function SupplyDemandChart({
       canvas.height = Math.round(height * ratio);
       ctx.scale(ratio, ratio);
       const visible = zones.filter((z) => !z.end || z.end > candles[0].time);
-      const futures = futuresPrices(candles);
+      const futures = showFutures ? futuresPrices(candles) : [];
       const min = Math.min(...candles.map((b) => b.low), ...visible.map((z) => z.bottom), ...futures);
       const max = Math.max(...candles.map((b) => b.high), ...visible.map((z) => z.top), ...futures);
       const pad = Math.max((max - min) * 0.04, 0.05);
@@ -56,23 +58,28 @@ export default function SupplyDemandChart({
         const from = boundary(z.start),
           to = z.end ? boundary(z.end) : width - right;
         const color = z.side === 'Supply' ? look.supply : look.demand;
-        const h = Math.max(1, y(z.bottom) - y(z.top));
+        const band = zonePixels(z.top, z.bottom, y);
+        const h = band.height;
         ctx.fillStyle = color;
-        ctx.globalAlpha = z.end ? 0.06 : z.tested ? 1 - look.testedAlpha / 100 : 0.18;
-        ctx.fillRect(from, y(z.top), to - from, h);
+        ctx.globalAlpha = z.end ? 0.12 : z.tested ? Math.max(0.24, 1 - look.testedAlpha / 100) : 0.32;
+        ctx.fillRect(from, band.y, to - from, h);
         ctx.globalAlpha = 1;
-        if (look.borders) {
+        if (look.borders || !z.end) {
           ctx.strokeStyle = color;
-          ctx.strokeRect(from, y(z.top), to - from, h);
+          ctx.strokeRect(from, band.y, to - from, h);
         }
         if (look.labels) {
           ctx.save();
-          ctx.beginPath();
-          ctx.rect(from, y(z.top), to - from, h);
-          ctx.clip();
-          ctx.fillStyle = '#e2e8f0';
+          const label = interval(z.frame) + ' ' + z.side;
+          ctx.font = 'bold 10px system-ui';
+          ctx.fillStyle = color;
           ctx.textAlign = 'right';
-          ctx.fillText(interval(z.frame) + ' ' + z.side + ' · ' + status(z), to - 3, y(z.top) + h / 2 + 4);
+          if (to - from > ctx.measureText(label).width + 12) {
+            ctx.fillStyle = '#0b1220';
+            ctx.fillRect(to - ctx.measureText(label).width - 9, band.y - 12, ctx.measureText(label).width + 8, 13);
+            ctx.fillStyle = color;
+            ctx.fillText(label, to - 4, band.y - 2);
+          }
           ctx.restore();
         }
       }
@@ -89,7 +96,7 @@ export default function SupplyDemandChart({
         );
       });
       ctx.fillStyle = '#aab8ca';
-      drawPriceLines(ctx, candles, (i) => x(i + 0.5), y);
+      drawPriceLines(ctx, candles, (i) => x(i + 0.5), y, showFutures);
       const ticks = Math.max(1, Math.min(candles.length, Math.floor((width - right - left) / 115)));
       for (let j = 0; j < ticks; j++) {
         const i = Math.floor((j * candles.length) / ticks);
@@ -100,7 +107,7 @@ export default function SupplyDemandChart({
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [candles, zones, look]);
+  }, [candles, zones, look, showFutures]);
 
   const selected = candles[hover ?? candles.length - 1] ?? candles[candles.length - 1];
 
@@ -123,6 +130,10 @@ export default function SupplyDemandChart({
           </div>
         </figcaption>
       )}
+      <button type="button" onClick={() => setShowFutures(!showFutures)}
+        className="rounded border border-gray-700 px-3 py-1 text-xs text-gray-300">
+        {showFutures ? 'Hide futures overlay' : 'Show futures overlay'}
+      </button>
       <div className="rounded-lg border border-gray-800 bg-gray-950/90 p-2">
         <canvas
           ref={ref}
@@ -138,6 +149,18 @@ export default function SupplyDemandChart({
             setHover(i >= 0 && i < candles.length ? i : null);
           }}
         />
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {zones.filter(z => !z.end).slice(0, 12).map(z => (
+          <div key={z.zone_id} className="rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-xs"
+            style={{ borderLeft: '4px solid ' + (z.side === 'Supply' ? look.supply : look.demand) }}>
+            <strong style={{ color: z.side === 'Supply' ? look.supply : look.demand }}>
+              {interval(z.frame)} {z.side}
+            </strong>
+            <span className="float-right text-gray-400">{status(z)}</span>
+            <div className="mt-1 font-mono text-gray-100">{money(z.bottom)} – {money(z.top)}</div>
+          </div>
+        ))}
       </div>
     </figure>
   );

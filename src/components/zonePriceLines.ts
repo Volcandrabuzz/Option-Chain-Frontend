@@ -13,9 +13,10 @@ export function futuresPrices(bars: PriceSample[]): number[] {
 }
 
 export function drawPriceLines(ctx: CanvasRenderingContext2D, bars: PriceSample[],
-  x: (i: number) => number, y: (price: number) => number) {
+  x: (i: number) => number, y: (price: number) => number, showFutures = true) {
   ctx.save();
   for (const field of ['close', 'futures_close'] as const) {
+    if (field === 'futures_close' && !showFutures) continue;
     ctx.strokeStyle = ctx.fillStyle = field === 'close' ? spotColor : futuresColor;
     ctx.lineWidth = 1.6;
     ctx.setLineDash(field === 'close' ? [] : [5, 3]);
