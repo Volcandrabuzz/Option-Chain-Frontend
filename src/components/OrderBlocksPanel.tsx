@@ -5,6 +5,7 @@ import { Clock, Eye, EyeOff } from 'lucide-react';
 import { buildApiUrl } from '../context/AuthContext';
 import ZonePriceLegend from './ZonePriceLegend';
 import { drawPriceLines, formatClose, futuresPrices, type PriceSample } from './zonePriceLines';
+import { zonePixels } from './zoneGeometry';
 
 ChartJS.register(LinearScale, PointElement, Tooltip);
 
@@ -19,6 +20,7 @@ type View = {
 };
 type Settings = { length: number; bulls: number; bears: number; body: boolean; labels: boolean };
 type Payload = {
+  archive?: { minutes: number; limit: number; first: number | null; last: number | null };
   candles: Candle[];
   timeframe: number;
   timeframes: number[];
@@ -44,6 +46,7 @@ const stamp = (t: number) =>
 const money = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
 function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
+  const [showFutures, setShowFutures] = useState(false);
   const bars = data.live && !preview ? data.candles.slice(0, -1) : data.candles;
   const state = preview && data.preview ? data.preview : data.confirmed;
   if (!bars.length) {
@@ -61,7 +64,7 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
   }
 
   const zones = [...state.bullish, ...state.bearish, ...state.bullish_breakers, ...state.bearish_breakers];
-  const futures = futuresPrices(bars);
+  const futures = showFutures ? futuresPrices(bars) : [];
   const lows = [...bars.map((b) => b.low), ...zones.map((z) => z.bottom), ...futures];
   const highs = [...bars.map((b) => b.high), ...zones.map((z) => z.top), ...futures];
   const pad = Math.max(1, (Math.max(...highs) - Math.min(...lows)) * 0.05);
@@ -90,10 +93,11 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
         [state.bullish_breakers, '#ff5d00', '#0cb51a'],
       ] as const) {
         for (const z of blocks) {
-          const top = y.getPixelForValue(z.top);
-          const bottom = y.getPixelForValue(z.bottom);
+          const band = zonePixels(z.top, z.bottom, v => y.getPixelForValue(v));
+          const top = band.y;
+          const bottom = band.y + band.height;
           const segment = (from: number, to: number, color: string, dash: boolean) => {
-            ctx.fillStyle = color + '33';
+            ctx.fillStyle = color + '55';
             ctx.fillRect(from, top, to - from, bottom - top);
             ctx.strokeStyle = color;
             ctx.setLineDash(dash ? [6, 4] : []);
@@ -122,7 +126,7 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
         ctx.stroke();
         ctx.fillRect(cx - width / 2, Math.min(o, c), width, Math.max(1, Math.abs(o - c)));
       });
-      drawPriceLines(ctx, bars, (i) => x.getPixelForValue(i), (value) => y.getPixelForValue(value));
+      drawPriceLines(ctx, bars, (i) => x.getPixelForValue(i), (value) => y.getPixelForValue(value), showFutures);
       for (const l of state.labels) {
         if (l.time >= bars[0].time && l.time <= bars[bars.length - 1].time) {
           ctx.fillStyle = l.down ? '#ff5d00' : '#2157f3';
@@ -152,10 +156,14 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
           </span>
         </div>
       </div>
+      <button type="button" onClick={() => setShowFutures(!showFutures)}
+        className="rounded border border-gray-700 px-3 py-1 text-xs text-gray-300">
+        {showFutures ? 'Hide futures overlay' : 'Show futures overlay'}
+      </button>
       <div className="h-80 rounded-lg border border-gray-800 bg-gray-950/90 p-2">
         <Scatter
           plugins={[paint]}
-          key={JSON.stringify([bars[0].time, bars[bars.length - 1], state, preview])}
+          key={JSON.stringify([bars[0].time, bars[bars.length - 1], state, preview, showFutures])}
           data={{
             datasets: [
               {
@@ -215,6 +223,21 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
             },
           }}
         />
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {([
+          [state.bullish, 'Bull OB', '#60a5fa'],
+          [state.bearish, 'Bear OB', '#fb923c'],
+          [state.bullish_breakers, 'Bull Breaker', '#34d399'],
+          [state.bearish_breakers, 'Bear Breaker', '#fb7185'],
+        ] as const).flatMap(([blocks, name, color]) => blocks.map((z, i) => (
+          <div key={name + z.origin + i} className="rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-xs"
+            style={{ borderLeft: '4px solid ' + color }}>
+            <strong style={{ color }}>{name}</strong>
+            <div className="mt-1 font-mono text-gray-100">{money(z.bottom)} – {money(z.top)}</div>
+            <div className="text-gray-400">{stamp(z.origin)} IST</div>
+          </div>
+        )))}
       </div>
     </div>
   );
@@ -318,6 +341,13 @@ export default function OrderBlocksPanel({ symbol }: { symbol: string }) {
             ) : (
               <>
                 {/* Controls Toolbar */}
+                {data.archive && (
+                  <p className="text-xs text-gray-400">
+                    {data.archive.minutes.toLocaleString()} stored minute candles ·
+                    {' '}{data.archive.first ? 'Since ' + stamp(data.archive.first) + ' IST' : 'No history yet'} ·
+                    {' '}Limit {data.archive.limit.toLocaleString()} per index
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-800 bg-gray-950/70 px-3.5 py-2.5">
                   {/* Timeframe Segmented Pills */}
                   <div className="flex flex-wrap items-center gap-1.5">

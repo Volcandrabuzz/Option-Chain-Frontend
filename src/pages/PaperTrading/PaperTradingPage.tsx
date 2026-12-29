@@ -1,3 +1,4 @@
+import type { R03Basket } from '../../services/paperTradingApi';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { SERVER_URL, buildApiUrl } from '../../context/AuthContext';
@@ -15,6 +16,56 @@ import {
 } from 'chart.js';
 import annotationPlugin from 'chartjs-plugin-annotation';
 import { Line } from 'react-chartjs-2';
+
+const rupees = (amount?: number | null) => amount == null ? '—' :
+  '₹' + amount.toLocaleString('en-IN', {maximumFractionDigits: 2});
+
+function BasketDetails({basket}: {basket: R03Basket}) {
+  const offsetLabel = basket.hedge_strike_offset != null ? `±${basket.hedge_strike_offset} strikes` : '—';
+  const stepLabel = basket.strike_step != null ? `${basket.strike_step} pts` : '—';
+  const marginBenefit = basket.margin_saved != null
+    ? `${rupees(basket.margin_saved)}${basket.margin_reduction_pct != null ? ` (${basket.margin_reduction_pct.toFixed(1)}%)` : ''}`
+    : '—';
+  const finalLots = basket.final_lots ?? basket.requested_lots;
+  return <div className="space-y-2 text-xs text-slate-300">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="font-semibold">{basket.state} · NSE BUY-first hedged paper fills</span>
+      <span className="font-mono text-[11px] text-cyan-300">
+        Step {stepLabel} · Offset {offsetLabel} · Final lots {finalLots ?? '—'}{basket.cash_source ? ` · Cash: ${basket.cash_source}` : ''}
+      </span>
+    </div>
+    {(basket.short_pe_strike != null && basket.hedge_pe_strike != null && basket.short_ce_strike != null && basket.hedge_ce_strike != null) && (
+      <div className="rounded border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 font-mono text-[11px] text-slate-300 flex flex-wrap gap-x-4 gap-y-1">
+        <span>PE: SELL {basket.short_pe_strike} / BUY {basket.hedge_pe_strike}</span>
+        <span>CE: SELL {basket.short_ce_strike} / BUY {basket.hedge_ce_strike}</span>
+      </div>
+    )}
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      {Object.entries({
+        'BUY hedge premium paid': rupees(basket.buy_premium_paid),
+        'SELL short premium received': rupees(basket.sell_premium_received),
+        'Net entry credit': rupees(basket.net_strategy_premium),
+        'Naked margin est.': rupees(basket.naked_short_margin),
+        'Reduced hedged margin': rupees(basket.required_hedged_margin),
+        'Margin saved (BUY-first)': marginBenefit,
+        'Peak funding incl. charges': rupees(basket.peak_capital),
+        'Est. / actual charges': rupees(basket.charges ?? basket.estimated_entry_charges),
+        'Final lots': finalLots != null ? `${finalLots}${basket.lot_size ? ` (${finalLots * basket.lot_size} qty)` : ''}` : '—',
+        'Budget': rupees(basket.budget),
+        'Realized incl. charges': rupees(basket.realized_pnl),
+        'Unrealized': rupees(basket.unrealized_pnl),
+      }).map(([label,value]) =>
+        <div key={label}><dt className="text-slate-400">{label}</dt><dd className="font-mono">{value}</dd></div>)}
+    </dl>
+    <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>
+      {['Leg / expiry','Action','Fill time (IST)','Fill bid / ask','Paper fill','Lots / qty','Open qty'].map(x=><th key={x}>{x}</th>)}
+    </tr></thead><tbody>{basket.fills.map((f,i)=><tr key={i}>
+      <td>{f.strike} {f.role} · {f.expiry}</td><td>{f.phase} {f.transaction}</td><td>{f.filled_at.replace('T',' ')}</td>
+      <td>{rupees(f.quote_bid)} / {rupees(f.quote_ask)}</td><td>{rupees(f.fill_price)}</td>
+      <td>{f.lots} / {f.quantity}</td><td>{basket.open_quantities[f.role]}</td>
+    </tr>)}</tbody></table></div>
+  </div>;
+}
 
 ChartJS.register(
   CategoryScale,
@@ -212,6 +263,9 @@ export const PaperTradingPage: React.FC = () => {
         broadcast: true,
         index: selectedIndex,
         virtual_capital: Number(configForm.virtual_capital ?? config?.virtual_capital ?? 500000),
+        r03_max_lots: configForm.r03_max_lots ?? null,
+        r03_max_utilization_pct: configForm.r03_max_utilization_pct ?? 20,
+        r03_hedge_strike_offset: Number(configForm.r03_hedge_strike_offset ?? config?.r03_hedge_strike_offset ?? 5),
         max_daily_loss: Number(configForm.max_daily_loss ?? config?.max_daily_loss ?? 10000),
         max_daily_trades: Number(configForm.max_daily_trades ?? config?.max_daily_trades ?? 10),
         max_quote_age_seconds: Number(configForm.max_quote_age_seconds ?? config?.max_quote_age_seconds ?? 30),
@@ -470,6 +524,8 @@ export const PaperTradingPage: React.FC = () => {
     ? new Date(timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'medium' })
     : '—';
   const eventLabel = (event: PaperExecutionEvent) => {
+    if (event.event_type === 'LEG_FILLED') return `${event.phase} ${event.transaction} · paper fill`;
+    if (event.event_type === 'EXIT_PENDING') return 'Exit pending';
     if (event.event_type === 'ENTRY_FILLED') return `Opened ${event.stage === 1 ? 'stage 1' : 'position'}`;
     if (event.event_type === 'SCALE_IN_FILLED') return `Added stage ${event.stage}`;
     if (event.event_type === 'EXIT_FILLED') return 'Closed all lots';
@@ -624,7 +680,7 @@ export const PaperTradingPage: React.FC = () => {
                     <div className="flex justify-between gap-2">
                       <span className="text-slate-400">Unrealized:</span>
                       <span className={`font-mono font-bold ${(paper?.unrealized_pnl ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {(paper?.unrealized_pnl ?? 0) >= 0 ? '+' : ''}₹{(paper?.unrealized_pnl ?? 0).toFixed(2)}
+                        {rupees(paper?.unrealized_pnl)}
                       </span>
                     </div>
                     <div className="flex justify-between gap-2 text-slate-400">
@@ -768,6 +824,9 @@ export const PaperTradingPage: React.FC = () => {
                 {v4Decision.entry_intent.target_short_ask != null && (
                   <span>Target short ask: ≤ ₹{v4Decision.entry_intent.target_short_ask.toFixed(2)}</span>
                 )}
+                {v4Decision.entry_intent.hedge_strike_offset != null && (
+                  <span>Hedge offset: ±{v4Decision.entry_intent.hedge_strike_offset} strikes{v4Decision.entry_intent.strike_step != null ? ` (step ${v4Decision.entry_intent.strike_step})` : ''}</span>
+                )}
                 <span>Signal ID: {v4Decision.entry_intent.signal_id}</span>
               </div>
               {v4Decision.entry_intent.legs?.map((leg, i) => (
@@ -795,6 +854,12 @@ export const PaperTradingPage: React.FC = () => {
               )}
               {v4Decision?.diagnostics?.reason && (
                 <p className="text-xs text-amber-300">Selection: {v4Decision.diagnostics.reason.replace(/_/g, ' ')}</p>
+              )}
+              {Boolean((v4Decision?.diagnostics as Record<string, any> | undefined)?.r03_rejection?.reason) && (
+                <p className="text-xs text-amber-300">
+                  R03 blocked: {String((v4Decision?.diagnostics as Record<string, any>).r03_rejection.reason).replace(/_/g, ' ')}
+                  {(v4Decision?.diagnostics as Record<string, any>).r03_rejection.target_hedge_strike != null ? ` · target strike ${(v4Decision?.diagnostics as Record<string, any>).r03_rejection.target_hedge_strike}` : ''}
+                </p>
               )}
               {v4Decision?.diagnostics?.rejections && (
                 <p className="text-xs text-slate-400">
@@ -832,18 +897,16 @@ export const PaperTradingPage: React.FC = () => {
               <div className="rounded-lg border border-blue-800/70 bg-blue-950/25 p-4 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-black text-blue-300">
-                    OPEN {status.paper_execution.open_position.rule} · {status.paper_execution.open_position.strike ?? ''} {status.paper_execution.open_position.side} · {status.paper_execution.open_position.total_lots} lots ({status.paper_execution.open_position.total_quantity} qty, lot size {status.paper_execution.open_position.lot_size})
+                    {status.paper_execution.open_position.basket?.state ?? 'OPEN'} {status.paper_execution.open_position.rule} · {status.paper_execution.open_position.strike ?? ''} {status.paper_execution.open_position.side} · {status.paper_execution.open_position.total_lots} lots ({status.paper_execution.open_position.total_quantity} qty, lot size {status.paper_execution.open_position.lot_size})
                   </span>
-                  <span className={`font-mono font-bold ${status.paper_execution.open_position.unrealized_pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    MTM: {status.paper_execution.open_position.unrealized_pnl >= 0 ? '+' : ''}₹{status.paper_execution.open_position.unrealized_pnl.toFixed(2)}
-                  </span>
+                  <span>MTM {rupees(status.paper_execution.open_position.unrealized_pnl)}</span>
                 </div>
-                <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-mono text-slate-400">
-                  <span>Avg Ask Entry: ₹{status.paper_execution.open_position.avg_entry_price.toFixed(2)}</span>
-                  <span>Live Bid/Ask: ₹{status.paper_execution.open_position.current_bid.toFixed(2)} / ₹{status.paper_execution.open_position.current_ask.toFixed(2)}</span>
+                {status.paper_execution.open_position.basket ? <BasketDetails basket={status.paper_execution.open_position.basket}/> : <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-mono text-slate-400">
+                  <span>Avg Ask Entry: ₹{status.paper_execution.open_position.avg_entry_price?.toFixed(2)}</span>
+                  <span>Live Bid/Ask: ₹{status.paper_execution.open_position.current_bid?.toFixed(2)} / ₹{status.paper_execution.open_position.current_ask?.toFixed(2)}</span>
                   <span>Deployed: ₹{status.paper_execution.open_position.deployed_capital.toLocaleString('en-IN')} / ₹{status.paper_execution.open_position.max_deployable_capital.toLocaleString('en-IN')}</span>
                   <span>Stages filled: [{status.paper_execution.open_position.filled_stages.join(', ')}]</span>
-                </div>
+                </div>}
                 {status.paper_execution.last_action_note === 'EXIT_WAITING_FOR_NSE_QUOTE' && (
                   <p className="text-xs text-amber-300">Exit pending until an executable NSE quote arrives.</p>
                 )}
@@ -900,7 +963,7 @@ export const PaperTradingPage: React.FC = () => {
                 <tbody>
                   {executionEvents.map((event, index) => (
                     <tr key={event._id || `${event.timestamp}-${index}`} className="border-b border-slate-800/70 last:border-0 hover:bg-slate-800/40">
-                      <td className="px-3 py-2 text-slate-400 whitespace-nowrap">{formatAuditTime(event.timestamp)}</td>
+                      <td className="px-3 py-2 text-slate-400 whitespace-nowrap">{event.filled_at ? event.filled_at.replace('T', ' ') + ' IST' : formatAuditTime(event.timestamp)}</td>
                       <td className="px-3 py-2">
                         <div className={event.event_type.includes('SKIPPED') ? 'font-bold text-amber-300' : event.event_type === 'EXIT_FILLED' ? 'font-bold text-rose-300' : 'font-bold text-emerald-300'}>
                           {eventLabel(event)}
@@ -914,7 +977,10 @@ export const PaperTradingPage: React.FC = () => {
                         <div className="mt-0.5 font-mono text-[10px] text-slate-500">{event.signal_id || '—'}</div>
                       </td>
                       <td className="px-3 py-2 text-right font-mono text-slate-300">
-                        {event.exit_price != null ? `₹${event.exit_price.toFixed(2)} exit` : event.entry_ask != null ? `₹${event.entry_ask.toFixed(2)} ask` : '—'}
+                        {event.basket && <details><summary>Basket accounting</summary><BasketDetails basket={event.basket}/></details>}
+                        {event.funding?.one_lot_peak != null && <div>One lot {rupees(event.funding.one_lot_peak)} · Budget {rupees(event.funding.budget)} · Risk limit {rupees(event.funding.risk_budget)}</div>}
+                        {event.fill_price != null && <div>Bid {rupees(event.quote_bid)} / Ask {rupees(event.quote_ask)}</div>}
+                        {event.fill_price != null ? rupees(event.fill_price) : event.exit_price != null && (event.rule !== 'R03' || event.exit_price > 0) ? `₹${event.exit_price.toFixed(2)} exit` : event.entry_ask != null ? `₹${event.entry_ask.toFixed(2)} ask` : '—'}
                       </td>
                       <td className="px-3 py-2 text-right font-mono text-slate-300">{event.spot != null ? `₹${event.spot.toLocaleString('en-IN')}` : '—'}</td>
                       <td className="px-3 py-2 text-right font-mono text-slate-300">{event.quantity != null ? `${event.quantity} (${event.lots ?? 0}L)` : '—'}</td>
@@ -1279,6 +1345,21 @@ export const PaperTradingPage: React.FC = () => {
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-white font-mono"
                 />
               </div>
+              <label className="block">R03 maximum lots
+                <input type="number" min="0" step="1" placeholder="Funding and risk limits"
+                  className="block bg-slate-950 p-2" value={configForm.r03_max_lots ?? ''}
+                  onChange={e=>setConfigForm({...configForm, r03_max_lots:e.target.value === '' ? null : Number(e.target.value)})}/>
+              </label>
+              <label className="block">R03 maximum capital utilization (%)
+                <input type="number" min="0" max="100" step="any" className="block bg-slate-950 p-2"
+                  value={configForm.r03_max_utilization_pct ?? 20}
+                  onChange={e=>setConfigForm({...configForm,r03_max_utilization_pct:Number(e.target.value)})}/>
+              </label>
+              <label className="block">R03 hedge strike offset (± strikes)
+                <input type="number" min="1" max="50" step="1" className="block bg-slate-950 p-2"
+                  value={configForm.r03_hedge_strike_offset ?? 5}
+                  onChange={e=>setConfigForm({...configForm,r03_hedge_strike_offset:Number(e.target.value)})}/>
+              </label>
               <div>
                 <label htmlFor="maxDailyLoss" className="text-slate-400 font-bold block mb-1">
                   Maximum Daily Loss (₹)

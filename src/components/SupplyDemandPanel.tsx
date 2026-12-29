@@ -24,6 +24,7 @@ const toggles = [
 ] as const;
 
 type View = {
+  archive?: { minutes: number; limit: number; first: number | null; last: number | null };
   ready: boolean;
   message?: string;
   data_source?: string;
@@ -164,6 +165,13 @@ export default function SupplyDemandPanel({ symbol }: { symbol: string }) {
       </div>
 
       <div hidden={!enabled} className="space-y-4">
+        {view?.archive && (
+          <p className="text-xs text-gray-400">
+            {view.archive.minutes.toLocaleString()} stored minute candles ·
+            {' '}{view.archive.first ? 'Since ' + stamp(view.archive.first) + ' IST' : 'No history yet'} ·
+            {' '}Limit {view.archive.limit.toLocaleString()} per index
+          </p>
+        )}
         {/* Timeframe & Zone Interval Toolbar */}
         <div className="rounded-lg border border-gray-800 bg-gray-950/70 p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">

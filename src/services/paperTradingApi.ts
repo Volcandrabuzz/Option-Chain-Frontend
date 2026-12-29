@@ -30,6 +30,8 @@ export interface V4Decision {
     target_spot?: number | null;
     net_credit?: number | null;
     target_short_ask?: number | null;
+    strike_step?: number | null;
+    hedge_strike_offset?: number | null;
     expires_at?: string | null;
     execution_status: string;
     legs?: Array<{
@@ -56,6 +58,39 @@ export interface PaperStageTranche {
   timestamp: string;
 }
 
+export interface R03Basket {
+  state: string;
+  budget: number;
+  broker_cash: number;
+  cash_source?: 'upstox_live' | 'paper_virtual_fallback' | string;
+  buy_premium_paid: number;
+  sell_premium_received: number;
+  net_strategy_premium: number;
+  required_hedged_margin: number;
+  naked_short_margin?: number;
+  margin_saved?: number;
+  margin_reduction_pct?: number;
+  hedge_margin_verified?: boolean;
+  estimated_entry_charges?: number;
+  peak_capital: number;
+  charges: number | null;
+  realized_pnl: number | null;
+  unrealized_pnl: number | null;
+  short_ce_strike?: number;
+  short_pe_strike?: number;
+  hedge_ce_strike?: number;
+  hedge_pe_strike?: number;
+  strike_step?: number | null;
+  hedge_strike_offset?: number | null;
+  lot_size?: number;
+  requested_lots?: number;
+  final_lots?: number;
+  open_quantities: Record<string, number>;
+  quotes: Record<string, {bid: number; ask: number; bid_qty?: number; ask_qty?: number; quote_age_seconds?: number; quote_time: string}>;
+  fills: Array<{role: string; transaction: string; phase: string; strike: number; expiry: string;
+    quantity: number; lots: number; fill_price: number; charges?: number | null; filled_at: string; quote_bid: number | null; quote_ask: number | null}>;
+}
+
 export interface PaperExecutionStatus {
   index: string;
   mode: string;
@@ -71,7 +106,7 @@ export interface PaperExecutionStatus {
     reserve: number;
   };
   realized_pnl: number;
-  unrealized_pnl: number;
+  unrealized_pnl: number | null;
   total_trades: number;
   winning_trades: number;
   losing_trades: number;
@@ -89,15 +124,16 @@ export interface PaperExecutionStatus {
     lot_size: number;
     total_lots: number;
     total_quantity: number;
-    avg_entry_price: number;
+    avg_entry_price: number | null;
     deployed_capital: number;
     max_deployable_capital: number;
     remaining_deployable_capital: number;
     filled_stages: number[];
     tranches: PaperStageTranche[];
-    current_bid: number;
-    current_ask: number;
-    unrealized_pnl: number;
+    basket?: R03Basket;
+    current_bid: number | null;
+    current_ask: number | null;
+    unrealized_pnl: number | null;
   } | null;
   recent_trades: Array<{
     signal_id: string;
@@ -106,7 +142,7 @@ export interface PaperExecutionStatus {
     strike?: number | null;
     total_lots: number;
     total_quantity: number;
-    avg_entry_price: number;
+    avg_entry_price: number | null;
     exit_bid: number;
     realized_pnl: number;
     exit_reason: string;
@@ -139,6 +175,10 @@ export interface EngineStatus {
 }
 
 export interface StrategyConfig {
+  r03_max_lots?: number | null;
+  r03_max_utilization_pct?: number;
+  r03_hedge_strike_offset?: number;
+  r03_allow_paper_cash_fallback?: boolean;
   config_key: string;
   strategy_enabled: boolean;
   active_index: string;
@@ -266,7 +306,14 @@ export interface SignalAuditResponse {
 
 export interface PaperExecutionEvent {
   _id?: string;
-  event_type: 'ENTRY_FILLED' | 'ENTRY_SKIPPED' | 'SCALE_IN_FILLED' | 'SCALE_IN_SKIPPED' | 'EXIT_FILLED';
+  event_type: 'ENTRY_FILLED' | 'ENTRY_SKIPPED' | 'SCALE_IN_FILLED' | 'SCALE_IN_SKIPPED' | 'EXIT_FILLED' | 'LEG_FILLED' | 'EXIT_PENDING';
+  filled_at?: string;
+  fill_price?: number;
+  quote_ask?: number | null;
+  phase?: string;
+  transaction?: string;
+  basket?: R03Basket;
+  funding?: {one_lot_peak?: number; budget?: number; risk_budget?: number; expiry_loss_with_entry_charges?: number};
   timestamp: string;
   index: string;
   signal_id?: string;
