@@ -8,6 +8,7 @@ import {
 import PivotDialog from './components/PivotDialog';
 import OrderBlocksPanel from './components/OrderBlocksPanel';
 import SupplyDemandPanel from './components/SupplyDemandPanel';
+import SmartMoneyPanel from './components/SmartMoneyPanel';
 import TotalsBipolarMonitor, { TotalsMonitorData } from './components/TotalsBipolarMonitor';
 import OptionStrikeSignalTable, { StrikeRowSignal } from './components/OptionStrikeSignalTable';
 import OIStrikeMonitor, { OIStrikeMonitorPayload } from './components/OIStrikeMonitor';
@@ -1861,6 +1862,7 @@ function Dashboard() {
         <OIStrikeMonitor data={oiStrikeMonitor} selectedIndex={selectedIndex} />
         <OrderBlocksPanel symbol={selectedIndex} />
         <SupplyDemandPanel symbol={selectedIndex} />
+        <SmartMoneyPanel symbol={selectedIndex} />
 
         {/* Options Strike Signal Table */}
         {strikeChain.length > 0 && (() => {
