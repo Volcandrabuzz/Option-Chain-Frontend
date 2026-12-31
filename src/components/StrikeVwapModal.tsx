@@ -12,6 +12,7 @@
 
 import React, { useMemo, useRef, useEffect } from 'react';
 import { X, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { buildApiUrl } from '../context/AuthContext';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -21,14 +22,17 @@ export interface VwapCandle {
   high: number;
   low: number;
   close: number;
-  vwap: number;
-  volume: number;
+  vwap: number | null;
+  volume: number | null;
+  source?: 'sampled_archive';
+  samples?: number;
 }
 
 export interface StrikeVwapEntry {
   candles: VwapCandle[];
   ltp: number;
   vwap: number | null;
+  expiry?: string | null;
 }
 
 // keyed as "25000_CE" / "25000_PE"
@@ -60,6 +64,13 @@ function shortTime(ts: string): string {
   const timePart = parts[1] ?? ts;
   const segments = timePart.split(':');
   return segments.length >= 2 ? `${segments[0]}:${segments[1]}` : timePart;
+}
+
+function minuteNumber(ts: string): number | null {
+  const m = /^(\d{2})-([A-Za-z]{3})-(\d{4}) (\d{2}):(\d{2})/.exec(ts);
+  if (!m) return null;
+  const month = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[2].toLowerCase());
+  return month < 0 ? null : Date.UTC(Number(m[3]), month, Number(m[1]), Number(m[4]), Number(m[5])) / 60000;
 }
 
 // ─── SVG Candlestick + VWAP Chart ────────────────────────────────────────────
@@ -96,7 +107,8 @@ const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => 
   // Price range across candles + VWAP
   const allPrices: number[] = [];
   candles.forEach(c => {
-    allPrices.push(c.high, c.low, c.open, c.close, c.vwap);
+    allPrices.push(c.high, c.low, c.open, c.close);
+    if (c.vwap !== null && Number.isFinite(c.vwap)) allPrices.push(c.vwap);
   });
   const rawMin = Math.min(...allPrices);
   const rawMax = Math.max(...allPrices);
@@ -110,10 +122,15 @@ const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => 
 
   // X positions: crisp slim candlestick proportions matching standard trading charts
   const candleCount = candles.length;
-  const step = innerW / (candleCount + 1);
+  const firstMinute = minuteNumber(candles[0].time);
+  const positions = candles.map((c, i) => {
+    const minute = minuteNumber(c.time);
+    return firstMinute !== null && minute !== null ? minute - firstMinute : i;
+  });
+  const step = innerW / (Math.max(candleCount - 1, positions[positions.length - 1]) + 2);
   const candleW = Math.max(3, Math.min(8, step * 0.52));
 
-  const xOf = (i: number) => CHART_PADDING.left + step * (i + 1);
+  const xOf = (i: number) => CHART_PADDING.left + step * (positions[i] + 1);
 
   // Y grid lines (5 levels)
   const gridLevels = 5;
@@ -125,9 +142,13 @@ const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => 
   });
 
   // VWAP line points
-  const vwapPoints = candles
-    .map((c, i) => `${xOf(i)},${toY(c.vwap)}`)
-    .join(' ');
+  const vwapSegments: string[][] = [];
+  candles.forEach((c, i) => {
+    if (c.vwap === null || !Number.isFinite(c.vwap)) return;
+    const prev = candles[i - 1];
+    if (!prev || prev.vwap === null || !Number.isFinite(prev.vwap) || positions[i] - positions[i - 1] !== 1) vwapSegments.push([]);
+    vwapSegments[vwapSegments.length - 1].push(`${xOf(i)},${toY(c.vwap)}`);
+  });
 
   // X-axis labels: show every N to avoid clutter
   const labelEvery = Math.max(1, Math.ceil(candleCount / 10));
@@ -140,9 +161,8 @@ const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => 
       setHoveredIdx(null);
       return;
     }
-    const rawIdx = Math.round((relX - CHART_PADDING.left) / step - 1);
-    const clampedIdx = Math.max(0, Math.min(candleCount - 1, rawIdx));
-    setHoveredIdx(clampedIdx);
+    const nearest = positions.reduce((best, _, i) => Math.abs(xOf(i) - relX) < Math.abs(xOf(best) - relX) ? i : best, 0);
+    setHoveredIdx(Math.abs(xOf(nearest) - relX) <= step / 2 ? nearest : null);
   };
 
   const activeCandle = hoveredIdx !== null ? candles[hoveredIdx] : candles[candles.length - 1];
@@ -188,8 +208,9 @@ const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => 
             VWAP <span className="text-amber-300 font-bold">{fmt2(activeCandle.vwap)}</span>
           </span>
           <span className="text-gray-400">
-            Vol <span className="text-gray-200">{activeCandle.volume > 0 ? activeCandle.volume.toLocaleString('en-IN') : '0'}</span>
+            Vol <span className="text-gray-200">{activeCandle.volume === null ? '—' : activeCandle.volume.toLocaleString('en-IN')}</span>
           </span>
+          {activeCandle.source === 'sampled_archive' && <span className="text-amber-300">Recovered sampled estimate</span>}
         </div>
       )}
 
@@ -301,9 +322,9 @@ const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => 
         })}
 
         {/* VWAP line */}
-        {candles.length > 1 && (
-          <polyline
-            points={vwapPoints}
+        {vwapSegments.map((points, i) => points.length > 1 && (
+          <polyline key={i}
+            points={points.join(' ')}
             fill="none"
             stroke="#f59e0b"
             strokeWidth={1.75}
@@ -311,9 +332,10 @@ const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => 
             strokeLinecap="round"
             opacity={0.95}
           />
-        )}
+        ))}
         {/* VWAP dots */}
         {candles.map((c, i) => {
+          if (c.vwap === null || !Number.isFinite(c.vwap)) return null;
           const isHovered = i === hoveredIdx;
           return (
             <circle
@@ -401,7 +423,7 @@ const CandleChart: React.FC<CandleChartProps> = ({ candles, width, height }) => 
               VWAP:  {fmt2(hoveredCandle.vwap)}
             </text>
             <text x={10} y={118} fontSize={9.5} fill="#94a3b8" fontFamily="monospace">
-              Vol:   {hoveredCandle.volume.toLocaleString('en-IN')}
+              Vol:   {hoveredCandle.volume === null ? '—' : hoveredCandle.volume.toLocaleString('en-IN')}
             </text>
           </g>
         )}
@@ -420,6 +442,8 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
 }) => {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
+  const [history, setHistory] = React.useState<{ key: string; expiry?: string; candles: VwapCandle[]; archiveAvailable: boolean } | null>(null);
+  const [historyStatus, setHistoryStatus] = React.useState('');
   const [activeSide, setActiveSide] = React.useState<'CE' | 'PE'>(selected?.side ?? 'CE');
 
   useEffect(() => {
@@ -444,14 +468,49 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
   }, [selected?.strike, activeSide]);
 
   const currentSide = activeSide;
+  const historyKey = selected ? `${selectedIndex}:${selected.strike}:${currentSide}` : '';
+  useEffect(() => {
+    if (!selected) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    setHistoryStatus('Loading earlier sampled history…');
+    async function load() {
+      try {
+        const query = new URLSearchParams({ index: selectedIndex, strike: String(selected!.strike), side: currentSide });
+        const res = await fetch(`${buildApiUrl('/api/strike-vwap/history')}?${query}`, { signal: controller.signal });
+        if (!res.ok) throw new Error('history unavailable');
+        const data = await res.json() as { ready: boolean; expiry?: string; candles: VwapCandle[]; archive_available?: boolean; message?: string };
+        if (!controller.signal.aborted) {
+          setHistory({ key: historyKey, expiry: data.expiry, candles: data.candles || [], archiveAvailable: !!data.archive_available });
+          setHistoryStatus(data.ready ? '' : (data.message || 'History is not ready.'));
+        }
+      } catch {
+        if (!controller.signal.aborted) setHistoryStatus('Could not refresh earlier sampled history.');
+      }
+      if (!controller.signal.aborted) timer = setTimeout(load, 60000);
+    }
+    load();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [historyKey]);
+
   const entry = useMemo<StrikeVwapEntry | null>(() => {
     if (!selected) return null;
     const key = `${selected.strike}_${currentSide}`;
     return vwapData[key] ?? null;
   }, [selected, currentSide, vwapData]);
 
-  const candleCount = entry?.candles.length ?? 0;
-  const lastCandleTime = entry?.candles[candleCount - 1]?.time;
+  const candles = useMemo(() => {
+    const merged = new Map<string, VwapCandle>();
+    const live = entry?.candles || [];
+    const liveDay = live[live.length - 1]?.time.split(' ')[0];
+    if (history?.key === historyKey && (!entry?.expiry || history.expiry === entry.expiry)) {
+      history.candles.filter(c => !liveDay || c.time.startsWith(`${liveDay} `)).forEach(c => merged.set(c.time, c));
+    }
+    live.filter(c => !liveDay || c.time.startsWith(`${liveDay} `)).forEach(c => merged.set(c.time, c)); // live candles retain their original values
+    return [...merged.values()].sort((a, b) => (minuteNumber(a.time) ?? 0) - (minuteNumber(b.time) ?? 0));
+  }, [entry, history, historyKey]);
+  const candleCount = candles.length;
+  const lastCandleTime = candles[candleCount - 1]?.time;
   useEffect(() => {
     const chart = chartContainerRef.current;
     if (chart && followLatest.current) chart.scrollLeft = chart.scrollWidth;
@@ -459,7 +518,6 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
 
   if (!selected) return null;
 
-  const candles = entry?.candles ?? [];
   const ltp = entry?.ltp ?? null;
   const vwap = entry?.vwap ?? (candles.length > 0 ? candles[candles.length - 1].vwap : null);
 
@@ -473,7 +531,10 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
       : null;
 
   // Chart sizing — slim trading candle spacing so many candles read cleanly
-  const CHART_W = Math.max(600, candles.length * 16 + 110);
+  const firstMinute = candles.length ? minuteNumber(candles[0].time) : null;
+  const lastMinute = candles.length ? minuteNumber(candles[candles.length - 1].time) : null;
+  const chartMinutes = firstMinute !== null && lastMinute !== null ? lastMinute - firstMinute + 1 : candles.length;
+  const CHART_W = Math.max(600, chartMinutes * 16 + 110);
   const CHART_H = 340;
 
   return (
@@ -592,6 +653,7 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
               <div className="h-10 w-10 rounded-full border-4 border-amber-500 border-t-transparent animate-spin" />
               <div className="text-center">
                 <p className="text-gray-300 font-semibold">Waiting for first 1-min candle</p>
+                {historyStatus && <p className="text-amber-300 text-xs mt-2">{historyStatus}</p>}
                 <p className="text-gray-500 text-sm mt-1">
                   1-minute candles align to clock minute boundaries (HH:MM) like Zerodha.
                   <br />
@@ -619,6 +681,15 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
                   {candles.length} candle{candles.length !== 1 ? 's' : ''}
                 </span>
               </div>
+
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
+                <span>First available: {shortTime(candles[0].time)} · {historyStatus || (history?.key === historyKey && !history.archiveAvailable ? 'Archive unavailable; showing available observations.' : 'Earlier unrecorded minutes cannot be recovered.')}</span>
+                <div className="flex gap-2">
+                  <button type="button" className="rounded border border-gray-600 px-2 py-1 hover:bg-gray-800" onClick={() => { followLatest.current = false; chartContainerRef.current?.scrollTo({ left: 0, behavior: 'smooth' }); }}>← First</button>
+                  <button type="button" className="rounded border border-gray-600 px-2 py-1 hover:bg-gray-800" onClick={() => { followLatest.current = true; chartContainerRef.current?.scrollTo({ left: chartContainerRef.current.scrollWidth, behavior: 'smooth' }); }}>Latest →</button>
+                </div>
+              </div>
+              {candles.some(c => c.source === 'sampled_archive') && <p className="mb-3 text-xs text-amber-300">Recovered history uses saved NSE price snapshots. Its highs, lows, volume and rolling VWAP are approximate; missing minutes are not filled. Live candles retain their original values.</p>}
 
               {/* Scrollable chart */}
               <div
@@ -670,7 +741,7 @@ export const StrikeVwapModal: React.FC<StrikeVwapModalProps> = ({
                             </td>
                             <td className="py-1.5 px-3 text-amber-300 font-bold">{fmt2(c.vwap)}</td>
                             <td className="py-1.5 px-3 text-gray-300">
-                              {c.volume > 0 ? c.volume.toLocaleString('en-IN') : '—'}
+                              {c.volume === null ? '—' : c.volume.toLocaleString('en-IN')}
                             </td>
                           </tr>
                         );

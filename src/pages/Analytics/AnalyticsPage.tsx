@@ -10,6 +10,8 @@ import { AnalyticsFilterBar } from '../../components/analytics/AnalyticsFilterBa
 import { AllStrikesTable } from '../../components/analytics/AllStrikesTable';
 import { IndividualStrikeAnalysis } from '../../components/analytics/IndividualStrikeAnalysis';
 import { MultiStrikeComparison } from '../../components/analytics/MultiStrikeComparison';
+import PremiumDecayPanel from '../../components/analytics/PremiumDecayPanel';
+import MarketRadarPanel from '../../components/analytics/MarketRadarPanel';
 import {
   Table,
   Activity,
@@ -286,6 +288,9 @@ export const AnalyticsPage: React.FC = () => {
           onRefresh={() => loadChain(false)}
         />
 
+        <MarketRadarPanel index={selectedIndex} expiry={selectedExpiry} liveTimestamp={chainData?.timestamp || ''} availableStrikes={availableStrikeNumbers} onOpenStrike={(strike, side) => {handleSelectStrikeForAnalysis(strike, side); window.setTimeout(() => document.getElementById('radar-strike-analysis')?.scrollIntoView({behavior:'smooth'}), 100);}} />
+        <PremiumDecayPanel index={selectedIndex} expiry={selectedExpiry} liveTimestamp={chainData?.timestamp || ''} />
+
         {/* Error Alert if any */}
         {error && (
           <div className="bg-rose-950/40 border border-rose-800 text-rose-300 p-3 rounded-xl text-xs flex items-center gap-2">
@@ -306,6 +311,7 @@ export const AnalyticsPage: React.FC = () => {
         )}
 
         {activeLevel === 'L2' && (
+          <div id="radar-strike-analysis">
           <IndividualStrikeAnalysis
             indexName={selectedIndex}
             strike={selectedStrikeForAnalysis || chainData?.atm_strike || 24500}
@@ -316,6 +322,7 @@ export const AnalyticsPage: React.FC = () => {
             onSelectSide={setSelectedSide}
             onClose={() => setActiveLevel('L1')}
           />
+          </div>
         )}
 
         {activeLevel === 'L3' && (
