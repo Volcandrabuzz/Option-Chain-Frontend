@@ -234,6 +234,7 @@ function Dashboard() {
   const [currentMaxPE, setCurrentMaxPE] = useState<number | null>(null);
   const [currentSecondCE, setCurrentSecondCE] = useState<number | null>(null);
   const [currentSecondPE, setCurrentSecondPE] = useState<number | null>(null);
+  const [oiLevels, setOiLevels] = useState<{ r1: number | null; r2: number | null; s1: number | null; s2: number | null } | null>(null);
 
   const [ceArrays, setCeArrays] = useState<StrikeData>({});
   const [peArrays, setPeArrays] = useState<StrikeData>({});
@@ -313,6 +314,7 @@ function Dashboard() {
   }, []);
 
   useEffect(() => {
+    setOiLevels(null);
     const levels = loadPivotLevels(selectedIndex);
 
     if (levels) {
@@ -447,6 +449,7 @@ function Dashboard() {
       setCurrentMaxPE(response.current_max_pe);
       setCurrentSecondCE(response.current_second_ce);
       setCurrentSecondPE(response.current_second_pe);
+      setOiLevels(response.oi_levels ?? null);
 
       setCeArrays(response.ce_oi_arrays || {});
       setPeArrays(response.pe_oi_arrays || {});
@@ -551,6 +554,7 @@ function Dashboard() {
       setCurrentMaxPE(response.current_max_pe);
       setCurrentSecondCE(response.current_second_ce);
       setCurrentSecondPE(response.current_second_pe);
+      setOiLevels(response.oi_levels ?? null);
 
       // Prioritize full maps for all strikes
       if (response.ce_oi_arrays) {
@@ -713,6 +717,7 @@ function Dashboard() {
         if (response.current_max_pe) setCurrentMaxPE(response.current_max_pe);
         if (response.current_second_ce) setCurrentSecondCE(response.current_second_ce);
         if (response.current_second_pe) setCurrentSecondPE(response.current_second_pe);
+        setOiLevels(response.oi_levels ?? null);
         if (response.ce_oi_arrays) setCeArrays(response.ce_oi_arrays);
         if (response.pe_oi_arrays) setPeArrays(response.pe_oi_arrays);
         if (response.underlying_diff_array) setUnderlyingArray(response.underlying_diff_array);
@@ -802,13 +807,14 @@ function Dashboard() {
         if (result.top_10_pe_strikes) setTop10PEStrikes(result.top_10_pe_strikes);
         if (result.current_max_ce) setCurrentMaxCE(result.current_max_ce);
         if (result.current_max_pe) setCurrentMaxPE(result.current_max_pe);
+        setOiLevels(result.oi_levels ?? null);
         if (result.ce_oi_arrays) setCeArrays(result.ce_oi_arrays);
         if (result.pe_oi_arrays) setPeArrays(result.pe_oi_arrays);
         if (result.underlying_diff_array) setUnderlyingArray(result.underlying_diff_array);
         if (result.first_fetch_underlying) {
           setFirstFetchIndexValue(result.first_fetch_underlying);
-          setIndexValue(result.first_fetch_underlying);
         }
+        if (typeof result.index_value === 'number' && result.index_value > 0) setIndexValue(result.index_value);
 
         if (result.futures_diff_array) {
           setFuturesDiffArray(result.futures_diff_array);
@@ -1078,7 +1084,7 @@ function Dashboard() {
         const isMax = strike === currentMaxCE;
         const isSecondMax = strike === currentSecondCE;
         datasets.push({
-          label: `CE ${strike}${isMax ? ' (R1)' : isSecondMax ? ' (R2)' : ''}`,
+          label: `CE ${strike}${isMax ? ' (OI change 1)' : isSecondMax ? ' (OI change 2)' : ''}`,
           data: alignSeries(ceArrays[strike], targetLen),
           borderColor: CE_STRIKE_COLORS[ceColorIndex % CE_STRIKE_COLORS.length],
           backgroundColor: `${CE_STRIKE_COLORS[ceColorIndex % CE_STRIKE_COLORS.length]}20`,
@@ -1100,7 +1106,7 @@ function Dashboard() {
         const isMax = strike === currentMaxPE;
         const isSecondMax = strike === currentSecondPE;
         datasets.push({
-          label: `PE ${strike}${isMax ? ' (S1)' : isSecondMax ? ' (S2)' : ''}`,
+          label: `PE ${strike}${isMax ? ' (OI change 1)' : isSecondMax ? ' (OI change 2)' : ''}`,
           data: alignSeries(peArrays[strike], targetLen),
           borderColor: PE_STRIKE_COLORS[peColorIndex % PE_STRIKE_COLORS.length],
           backgroundColor: `${PE_STRIKE_COLORS[peColorIndex % PE_STRIKE_COLORS.length]}20`,
@@ -1212,8 +1218,12 @@ function Dashboard() {
 
 
   const strikeChartOptions: ChartOptions<'line'> = useMemo(() => {
-    const initialMin = -80;
-    const initialMax = 80;
+    const prices = [oiLevels?.r1, oiLevels?.r2, oiLevels?.s1, oiLevels?.s2,
+      userPivotLevels.r1, userPivotLevels.r2, userPivotLevels.s1, userPivotLevels.s2, userPivotLevels.pivot]
+      .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+    const differences = firstFetchIndexValue > 0 ? prices.map(value => (value - firstFetchIndexValue) / 5) : [];
+    const initialMin = Math.min(-80, ...differences.map(value => value - 5));
+    const initialMax = Math.max(80, ...differences.map(value => value + 5));
 
     return {
       responsive: true,
@@ -1276,25 +1286,25 @@ function Dashboard() {
           },
           limits: {
             y: {
-              min: -400,
-              max: 400,
+              min: Math.min(-400, initialMin),
+              max: Math.max(400, initialMax),
             },
           },
         },
         annotation: {
           annotations: {
             // R2 - Second CE Resistance
-            ...(currentSecondCE && {
+            ...(oiLevels?.r2 != null && {
               r2Line: {
                 type: 'line' as const,
-                yMin: (currentSecondCE - firstFetchIndexValue) / 5,
-                yMax: (currentSecondCE - firstFetchIndexValue) / 5,
+                yMin: (oiLevels.r2 - firstFetchIndexValue) / 5,
+                yMax: (oiLevels.r2 - firstFetchIndexValue) / 5,
                 borderColor: '#991B1B',
                 borderWidth: 3,
                 borderDash: [10, 5],
                 label: {
                   display: true,
-                  content: `R2: ${currentSecondCE}`,
+                  content: `R2: ${oiLevels.r2}`,
                   position: 'start' as const,
                   backgroundColor: '#991B1B',
                   color: '#FFFFFF',
@@ -1307,17 +1317,17 @@ function Dashboard() {
               }
             }),
             // R1 - Max CE Resistance
-            ...(currentMaxCE && {
+            ...(oiLevels?.r1 != null && {
               r1Line: {
                 type: 'line' as const,
-                yMin: (currentMaxCE - firstFetchIndexValue) / 5,
-                yMax: (currentMaxCE - firstFetchIndexValue) / 5,
+                yMin: (oiLevels.r1 - firstFetchIndexValue) / 5,
+                yMax: (oiLevels.r1 - firstFetchIndexValue) / 5,
                 borderColor: '#EF4444',
                 borderWidth: 3,
                 borderDash: [10, 5],
                 label: {
                   display: true,
-                  content: `R1: ${currentMaxCE}`,
+                  content: `R1: ${oiLevels.r1}`,
                   position: 'start' as const,
                   backgroundColor: '#EF4444',
                   color: '#FFFFFF',
@@ -1330,17 +1340,17 @@ function Dashboard() {
               }
             }),
             // S1 - Max PE Support
-            ...(currentMaxPE && {
+            ...(oiLevels?.s1 != null && {
               s1Line: {
                 type: 'line' as const,
-                yMin: (currentMaxPE - firstFetchIndexValue) / 5,
-                yMax: (currentMaxPE - firstFetchIndexValue) / 5,
+                yMin: (oiLevels.s1 - firstFetchIndexValue) / 5,
+                yMax: (oiLevels.s1 - firstFetchIndexValue) / 5,
                 borderColor: '#10B981',
                 borderWidth: 3,
                 borderDash: [10, 5],
                 label: {
                   display: true,
-                  content: `S1: ${currentMaxPE}`,
+                  content: `S1: ${oiLevels.s1}`,
                   position: 'start' as const,
                   backgroundColor: '#10B981',
                   color: '#FFFFFF',
@@ -1353,17 +1363,17 @@ function Dashboard() {
               }
             }),
             // S2 - Second PE Support
-            ...(currentSecondPE && {
+            ...(oiLevels?.s2 != null && {
               s2Line: {
                 type: 'line' as const,
-                yMin: (currentSecondPE - firstFetchIndexValue) / 5,
-                yMax: (currentSecondPE - firstFetchIndexValue) / 5,
+                yMin: (oiLevels.s2 - firstFetchIndexValue) / 5,
+                yMax: (oiLevels.s2 - firstFetchIndexValue) / 5,
                 borderColor: '#047857',
                 borderWidth: 3,
                 borderDash: [10, 5],
                 label: {
                   display: true,
-                  content: `S2: ${currentSecondPE}`,
+                  content: `S2: ${oiLevels.s2}`,
                   position: 'start' as const,
                   backgroundColor: '#047857',
                   color: '#FFFFFF',
@@ -1553,7 +1563,7 @@ function Dashboard() {
         }
       },
     };
-  }, [selectedIndex, currentMaxCE, currentSecondCE, currentMaxPE, currentSecondPE, firstFetchIndexValue, userPivotLevels, showStrikeAxisLabels]);
+  }, [selectedIndex, oiLevels, firstFetchIndexValue, userPivotLevels, showStrikeAxisLabels]);
 
   return (
     <div className="text-white">
@@ -1663,7 +1673,7 @@ function Dashboard() {
             <div className="flex items-center justify-between mb-2.5">
               <div className="flex items-center space-x-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-                <h3 className="text-sm font-bold text-blue-400 uppercase tracking-wide">CE Strikes (Above Underlying)</h3>
+                <h3 className="text-sm font-bold text-blue-400 uppercase tracking-wide">CE Strikes (OI Change)</h3>
               </div>
               <div className="relative">
                 <button
@@ -1711,12 +1721,12 @@ function Dashboard() {
                       <span className="text-base font-bold">{strike}</span>
                       {isMax && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-orange-600 text-white border border-orange-400">
-                          R1
+                          OI change 1
                         </span>
                       )}
                       {isSecondMax && !isMax && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-amber-600 text-white border border-amber-400">
-                          R2
+                          OI change 2
                         </span>
                       )}
                       {!isMax && !isSecondMax && (
@@ -1761,7 +1771,7 @@ function Dashboard() {
             <div className="flex items-center justify-between mb-2.5">
               <div className="flex items-center space-x-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-500"></span>
-                <h3 className="text-sm font-bold text-orange-400 uppercase tracking-wide">PE Strikes (Below Underlying)</h3>
+                <h3 className="text-sm font-bold text-orange-400 uppercase tracking-wide">PE Strikes (OI Change)</h3>
               </div>
               <div className="relative">
                 <button
@@ -1809,12 +1819,12 @@ function Dashboard() {
                       <span className="text-base font-bold">{strike}</span>
                       {isMax && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-blue-600 text-white border border-blue-400">
-                          S1
+                          OI change 1
                         </span>
                       )}
                       {isSecondMax && !isMax && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-cyan-600 text-white border border-cyan-400">
-                          S2
+                          OI change 2
                         </span>
                       )}
                       {!isMax && !isSecondMax && (
@@ -1866,16 +1876,16 @@ function Dashboard() {
 
         {/* Options Strike Signal Table */}
         {strikeChain.length > 0 && (() => {
-          // Determine R1/S1 and R2/S2: R1/R2 must be ABOVE ATM (resistance), S1/S2 must be BELOW ATM (support)
-          // User pivot levels take priority; auto-detection enforces correct side
-          const autoR1 = currentMaxCE;
-          const autoR2 = currentSecondCE;
-          const autoS1 = currentMaxPE;
-          const autoS2 = currentSecondPE;
-          const r1Val = userPivotLevels.r1 || autoR1 || undefined;
-          const r2Val = userPivotLevels.r2 || autoR2 || undefined;
-          const s1Val = userPivotLevels.s1 || autoS1 || undefined;
-          const s2Val = userPivotLevels.s2 || autoS2 || undefined;
+          // Automatic levels use the active expiry's total OI on each side of spot.
+          // Manual pivots remain independently visible on the chart.
+          const autoR1 = oiLevels?.r1;
+          const autoR2 = oiLevels?.r2;
+          const autoS1 = oiLevels?.s1;
+          const autoS2 = oiLevels?.s2;
+          const r1Val = autoR1 ?? undefined;
+          const r2Val = autoR2 ?? undefined;
+          const s1Val = autoS1 ?? undefined;
+          const s2Val = autoS2 ?? undefined;
           return (
             <OptionStrikeSignalTable
               strikeChain={strikeChain}
@@ -1951,6 +1961,10 @@ function Dashboard() {
               </div>
             </div>
 
+            <p className="mb-3 text-xs text-gray-300">
+              Total OI levels · R1 {oiLevels?.r1 ?? '—'} · R2 {oiLevels?.r2 ?? '—'} · S1 {oiLevels?.s1 ?? '—'} · S2 {oiLevels?.s2 ?? '—'}
+              {!oiLevels && ' · Waiting for a verified option-chain snapshot'}
+            </p>
             <div className="h-[560px] w-full">
               {isLoading ? (
                 <div className="flex items-center justify-center h-full">

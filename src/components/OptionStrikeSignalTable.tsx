@@ -6,6 +6,7 @@ export interface StrikeRowSignal {
   label?: string; // 'ITM', 'ATM', 'OTM'
   is_atm?: boolean;
   pe?: {
+    open_interest?: number;
     chg_oi?: number;
     change_oi?: number;
     ltp?: number;
@@ -23,6 +24,7 @@ export interface StrikeRowSignal {
     };
   };
   ce?: {
+    open_interest?: number;
     chg_oi?: number;
     change_oi?: number;
     ltp?: number;
@@ -132,16 +134,10 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
     return null;
   }
 
-  // ─── Enforce Correct R1/S1 Orientation ───────────────────────────────────
-  // R1 = Resistance → HIGHER strike (above ATM, appears at top of chain)
-  // S1 = Support    → LOWER  strike (below ATM, appears at bottom of chain)
-  // If both values exist and are inverted (r1 < s1), swap them.
-  const resistance = [r1Raw, r2Raw].filter((v): v is number => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
-  const support = [s1Raw, s2Raw].filter((v): v is number => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => b - a);
-  const [r1] = resistance;
-  const [r2] = resistance.slice(1);
-  const [s1] = support;
-  const [s2] = support.slice(1);
+  // Preserve the server's nearest/farther labels for the two OI-selected strikes.
+  const validLevel = (value: number | null | undefined) => typeof value === 'number' && Number.isFinite(value) ? value : null;
+  const r1 = validLevel(r1Raw), r2 = validLevel(r2Raw);
+  const s1 = validLevel(s1Raw), s2 = validLevel(s2Raw);
 
   // Determine ATM strike dynamically from is_atm flag or closest to underlying
 
@@ -165,73 +161,10 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
     return sortedChain[Math.floor(sortedChain.length / 2)]?.strike ?? null;
   }, [sortedChain, underlying]);
 
-  // Target R1 Strike in chain (exact or closest)
-  const targetR1Strike = useMemo(() => {
-    if (r1 === null || r1 === undefined || isNaN(r1)) return null;
-    const exact = sortedChain.find(r => r.strike === r1);
-    if (exact) return exact.strike;
-    let nearest = sortedChain[0]?.strike ?? null;
-    let minDiff = nearest !== null ? Math.abs(nearest - r1) : Infinity;
-    for (const r of sortedChain) {
-      const diff = Math.abs(r.strike - r1);
-      if (diff < minDiff) {
-        minDiff = diff;
-        nearest = r.strike;
-      }
-    }
-    return nearest;
-  }, [sortedChain, r1]);
-
-  // Target S1 Strike in chain (exact or closest)
-  const targetS1Strike = useMemo(() => {
-    if (s1 === null || s1 === undefined || isNaN(s1)) return null;
-    const exact = sortedChain.find(r => r.strike === s1);
-    if (exact) return exact.strike;
-    let nearest = sortedChain[0]?.strike ?? null;
-    let minDiff = nearest !== null ? Math.abs(nearest - s1) : Infinity;
-    for (const r of sortedChain) {
-      const diff = Math.abs(r.strike - s1);
-      if (diff < minDiff) {
-        minDiff = diff;
-        nearest = r.strike;
-      }
-    }
-    return nearest;
-  }, [sortedChain, s1]);
-
-  // Target R2 Strike in chain (exact or closest)
-  const targetR2Strike = useMemo(() => {
-    if (r2 === null || r2 === undefined || isNaN(r2)) return null;
-    const exact = sortedChain.find(r => r.strike === r2);
-    if (exact) return exact.strike;
-    let nearest = sortedChain[0]?.strike ?? null;
-    let minDiff = nearest !== null ? Math.abs(nearest - r2) : Infinity;
-    for (const r of sortedChain) {
-      const diff = Math.abs(r.strike - r2);
-      if (diff < minDiff) {
-        minDiff = diff;
-        nearest = r.strike;
-      }
-    }
-    return nearest;
-  }, [sortedChain, r2]);
-
-  // Target S2 Strike in chain (exact or closest)
-  const targetS2Strike = useMemo(() => {
-    if (s2 === null || s2 === undefined || isNaN(s2)) return null;
-    const exact = sortedChain.find(r => r.strike === s2);
-    if (exact) return exact.strike;
-    let nearest = sortedChain[0]?.strike ?? null;
-    let minDiff = nearest !== null ? Math.abs(nearest - s2) : Infinity;
-    for (const r of sortedChain) {
-      const diff = Math.abs(r.strike - s2);
-      if (diff < minDiff) {
-        minDiff = diff;
-        nearest = r.strike;
-      }
-    }
-    return nearest;
-  }, [sortedChain, s2]);
+  // A level outside the 21 displayed rows keeps its true strike in the badge;
+  // no nearby strike is falsely highlighted as the level.
+  const targetR1Strike = r1, targetR2Strike = r2;
+  const targetS1Strike = s1, targetS2Strike = s2;
 
   // Market crossing conditions:
   // - Resistance blinks till the market crosses that resistance (underlying rises to or above R1)
@@ -580,18 +513,19 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
           <thead className="sticky top-0 z-20">
             {/* Top Header Group: PE vs STRIKE vs CE */}
             <tr className="bg-gray-950 text-gray-200 font-bold uppercase text-xs tracking-wider">
-              <th colSpan={6} className="py-2.5 px-2 text-orange-400 border-b-2 border-orange-500/50 border-r-2 border-gray-700 bg-orange-950/25">
+              <th colSpan={7} className="py-2.5 px-2 text-orange-400 border-b-2 border-orange-500/50 border-r-2 border-gray-700 bg-orange-950/25">
                 PUT OPTIONS (PE)
               </th>
               <th className="py-2.5 px-4 text-yellow-300 border-b-2 border-yellow-500/50 bg-yellow-950/25 min-w-[130px]">
                 STRIKE PRICE
               </th>
-              <th colSpan={6} className="py-2.5 px-2 text-blue-400 border-b-2 border-blue-500/50 border-l-2 border-gray-700 bg-blue-950/25">
+              <th colSpan={7} className="py-2.5 px-2 text-blue-400 border-b-2 border-blue-500/50 border-l-2 border-gray-700 bg-blue-950/25">
                 CALL OPTIONS (CE)
               </th>
             </tr>
             {/* Column Metrics Header */}
             <tr className="bg-gray-950/95 text-[11px] sm:text-xs font-bold text-gray-300 border-b border-gray-700 tracking-wider">
+              <th className="py-2.5 px-2.5 text-right" title="Total open interest">OI</th>
               <th className="py-2.5 px-2.5 text-right">CHG OI</th>
               <th className="py-2.5 px-2.5 text-right">LTP</th>
               <th className="py-2.5 px-2.5 text-right" title="Volume / 10⁵ (in Lakhs)">VOLUME (10⁵)</th>
@@ -609,6 +543,7 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
               <th className="py-2.5 px-2.5 text-left" title="Volume / 10⁵ (in Lakhs)">VOLUME (10⁵)</th>
               <th className="py-2.5 px-2.5 text-left">LTP</th>
               <th className="py-2.5 px-2.5 text-left">CHG OI</th>
+              <th className="py-2.5 px-2.5 text-left" title="Total open interest">OI</th>
             </tr>
           </thead>
 
@@ -781,9 +716,12 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
                   className={`transition-colors ${isAtm ? 'font-semibold' : ''}`}
                 >
                   {/* ── PE Side (5 Columns) — click to open PE VWAP chart ── */}
-                  {/* 1. PE CHG OI (Leftmost column) */}
+                  <td className={`py-2 px-2.5 text-right font-semibold ${peClickClass} ${isPeHighlighted ? peRowHighlightBg : peDefaultBg} ${peLeftmostBorder}`} onClick={peClick} title="Total PE open interest">
+                    {typeof row.pe?.open_interest === 'number' ? row.pe.open_interest.toLocaleString('en-IN') : '—'}
+                  </td>
+                  {/* PE change in OI */}
                   <td
-                    className={`py-2 px-2.5 text-right font-semibold transition-colors ${peClickClass} ${peChgCell.bgClass} ${peLeftmostBorder}`}
+                    className={`py-2 px-2.5 text-right font-semibold transition-colors ${peClickClass} ${peChgCell.bgClass} ${peBorderTopBottom}`}
                     title={peChgCell.title ?? (onRowClick ? 'Click to view PE VWAP chart' : undefined)}
                     onClick={peClick}
                   >
@@ -972,13 +910,16 @@ export const OptionStrikeSignalTable: React.FC<OptionStrikeSignalTableProps> = (
                     {ceLtp}
                   </td>
 
-                  {/* 6. CE CHG OI (Rightmost column) */}
+                  {/* CE change in OI */}
                   <td
-                    className={`py-2 px-2.5 text-left font-semibold transition-colors ${ceClickClass} ${ceChgCell.bgClass} ${ceRightmostBorder}`}
+                    className={`py-2 px-2.5 text-left font-semibold transition-colors ${ceClickClass} ${ceChgCell.bgClass} ${ceBorderTopBottom}`}
                     title={ceChgCell.title ?? (onRowClick ? 'Click to view CE VWAP chart' : undefined)}
                     onClick={ceClick}
                   >
                     <span className={ceChgOi.color}>{ceChgOi.text}</span>
+                  </td>
+                  <td className={`py-2 px-2.5 text-left font-semibold ${ceClickClass} ${isCeHighlighted ? ceRowHighlightBg : ceDefaultBg} ${ceRightmostBorder}`} onClick={ceClick} title="Total CE open interest">
+                    {typeof row.ce?.open_interest === 'number' ? row.ce.open_interest.toLocaleString('en-IN') : '—'}
                   </td>
                 </tr>
               );
