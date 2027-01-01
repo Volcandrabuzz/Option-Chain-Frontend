@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { Link, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { Activity, ArrowLeft, ShieldCheck } from 'lucide-react';
 import { buildApiUrl } from '../../context/AuthContext';
-import Drawer, { External } from './Drawer';
+import { External } from './Drawer';
 import { checks, displayDate, Issue, multiple, odds, registrarUrl, sources, status, todayIST, parsePrice, parseLot, parseIssue, money } from './data';
 import './ipo.css';
 
@@ -35,11 +35,12 @@ function Hub({rows,today}:{rows:Issue[];today:string}) {
 }
 
 export default function IpoPage() {
+  const navigate = useNavigate();
   const [tab,setTab] = useState(0), [stage,setStage] = useState('All'), [board,setBoard] = useState('Both');
   const [rows,setRows] = useState<Issue[]>([]), [details,setDetails] = useState<Record<string,Partial<Issue>>>({});
   const [notice,setNotice] = useState('Loading NSE directory…'), [revision,refresh] = useState(0);
   const [search,setSearch] = useState('');
-  const [page,setPage] = useState(0), [selected,setSelected] = useState<Issue|null>(null);
+  const [page,setPage] = useState(0);
   const today = todayIST();
   useEffect(()=>{
     const timer = window.setInterval(()=>refresh(v=>v+1),300000);
@@ -98,7 +99,7 @@ export default function IpoPage() {
         const i={...base,...details[base.symbol]};
         const price=parsePrice(i.price), lot=parseLot(i.lot), offer=parseIssue(i.size,i.fresh,price?.high);
         const noSme = i.board==='SME' && ![i.qib,i.nii,i.retail].some(v=>v != null && v>0);
-        return <tr key={i.symbol} onClick={()=>setSelected(i)} className="ipo-click"><th><div className="ipo-company-wrap"><span className="ipo-avatar">{i.company.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()}</span><div><button className="ipo-company" onClick={e=>{e.stopPropagation();setSelected(i);}}>{i.company}</button><small><span className={'ipo-badge '+i.board.toLowerCase()}>{i.board}</span> <span className={'ipo-badge '+status(i,today).toLowerCase()}>{status(i,today)}</span> {i.sector && <span className="ipo-badge">{i.sector}</span>}</small></div></div></th>
+        return <tr key={i.symbol} onClick={()=>navigate('/ipo/'+encodeURIComponent(i.symbol))} className="ipo-click"><th><div className="ipo-company-wrap"><span className="ipo-avatar">{i.company.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()}</span><div><button className="ipo-company" onClick={e=>{e.stopPropagation();navigate('/ipo/'+encodeURIComponent(i.symbol));}}>{i.company}</button><small><span className={'ipo-badge '+i.board.toLowerCase()}>{i.board}</span> <span className={'ipo-badge '+status(i,today).toLowerCase()}>{status(i,today)}</span> {i.sector && <span className="ipo-badge">{i.sector}</span>}</small></div></div></th>
           <td>{tab===1 && noSme && Number(i.total)===0 ? <span className="ipo-badge">N/A (SME)</span> : multiple(i.total)}<Demand issue={i}/></td>
           {tab===0 ? <><td>{offer.fresh==null?'—':<>Fresh {Math.round(offer.fresh)}%<small>OFS {Math.round(100-offer.fresh)}%</small><div className="ipo-split"><span style={{width:offer.fresh+'%'}}/></div></>}</td><td>{price ? money(price.low)+(price.low!==price.high?' – '+money(price.high):'') : '—'}</td><td>{lot ? lot.toLocaleString('en-IN')+' sh':'—'}{lot && price && <small>{money(lot*price.high)} min.</small>}</td><td>{offer.total!=null ? money(offer.total)+' Cr' : '—'}{offer.total!=null && /offer (?:for|of) sale/i.test(i.size || '') && <small>At upper band</small>}</td><td>{displayDate(i.open)}<small>{displayDate(i.close)}</small></td><td>{displayDate(i.allotment)}</td><td>{displayDate(i.listing)}</td></> :
           <><td>{noSme ? <span className="ipo-badge">N/A (SME)</span> : multiple(i.qib)}</td><td>{noSme ? 'N/A' : multiple(i.nii)}</td><td>{noSme ? 'N/A' : multiple(i.retail)}</td><td>{noSme ? 'N/A' : odds(i.retail)}</td><td>{displayDate(i.close)}</td><td>{i.asOf || '—'}</td></>}
@@ -108,6 +109,5 @@ export default function IpoPage() {
       <div className="ipo-pager"><small>QIB · NII · Retail bars compare subscription multiples. — indicates unavailable data.</small><button disabled={!current} onClick={()=>setPage(current-1)}>Previous</button><span>{current+1} / {Math.max(1,Math.ceil(filtered.length/8))}</span><button disabled={(current+1)*8>=filtered.length} onClick={()=>setPage(current+1)}>Next</button></div>
       {tab===1 && <p>Retail odds use 1 ÷ retail multiple above 1×. Actual allotment depends on valid applications and lot sizes.</p>}
     </>}</section>
-    <AnimatePresence>{selected && <Drawer key={selected.symbol} issue={{...selected,...details[selected.symbol]}} dismiss={()=>setSelected(null)}/>}</AnimatePresence>
   </div></main>;
 }

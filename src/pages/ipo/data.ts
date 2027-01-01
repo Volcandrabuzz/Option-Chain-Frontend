@@ -11,12 +11,16 @@ export const sources = {
   sector: 'https://www.niftyindices.com/Index_Dashboard/Index_Dashboard_SEP2024.pdf',
   directory: 'https://www.nseindia.com/market-data/all-upcoming-issues-ipo',
 };
+export interface IpoEnrichment {
+  label: string; asOf: string; source: string; basis: string; years: string[];
+  financials: Record<string, number[]>; objects: string[];
+}
 export interface Issue {
   symbol: string; company: string; board: string; open: string; close: string;
   sector?: string; listing?: string; allotment?: string; registrar?: string;
   fresh?: number; price?: string; lot?: string; size?: string; asOf?: string;
   total?: number | string; qib?: number; nii?: number; retail?: number;
-  small?: number; big?: number; filed?: boolean; prospectus?: string;
+  small?: number; big?: number; filed?: boolean; prospectus?: string; faceValue?: string; leadManagers?: string; drhp?: string; basisOfAllotment?: string; description?: string; sector_mapping?: SectorMapping; enrichment?: IpoEnrichment; subscriptionSource?: string; termsSource?: string;
 }
 // Final pre-rejection bid quantities from the NSE basis-of-allotment notice.
 export const archived: Issue = {
@@ -76,4 +80,19 @@ export function estimatedAllotment(close: string) {
   const date = new Date(close + 'T12:00:00Z');
   do { date.setUTCDate(date.getUTCDate()+1); } while ([0,6].includes(date.getUTCDay()));
   return date.toISOString().slice(0,10);
+}
+
+export interface SectorMapping { name: string | null; index: string | null; inferred: boolean }
+export function resolveIpoSector(name: string, rawSector?: string | null, description?: string | null): SectorMapping {
+  const rules: [RegExp, string, string][] = [
+    [/cable|electrical|power/i, 'Power / Electricals', 'Nifty Energy'],
+    [/food|beverage|consumer|fmcg/i, 'Food / FMCG', 'Nifty FMCG'],
+    [/software|technology|\bIT\b/i, 'Information Technology', 'Nifty IT'],
+    [/pharma|health|medical/i, 'Pharma / Healthcare', 'Nifty Pharma'],
+    [/finance|financ|bank|capital|insurance/i, 'Financial Services', 'Nifty Financial Services'],
+    [/realty|real estate|infra|construction|buildspace/i, 'Infrastructure / Realty', 'Nifty Realty'],
+    [/automobile|automotive|motors|auto/i, 'Automobiles', 'Nifty Auto'],
+  ];
+  const match = [rawSector, description, name].filter(Boolean).map(text => rules.find(([pattern]) => pattern.test(text!))).find(Boolean);
+  return {name: rawSector || match?.[1] || null, index: match?.[2] || null, inferred: !rawSector && !!match};
 }

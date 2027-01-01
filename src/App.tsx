@@ -8,6 +8,7 @@ import {
 import PivotDialog from './components/PivotDialog';
 import OrderBlocksPanel from './components/OrderBlocksPanel';
 import SupplyDemandPanel from './components/SupplyDemandPanel';
+import SupertrendPanel from './components/SupertrendPanel';
 import SmartMoneyPanel from './components/SmartMoneyPanel';
 import TotalsBipolarMonitor, { TotalsMonitorData } from './components/TotalsBipolarMonitor';
 import OptionStrikeSignalTable, { StrikeRowSignal } from './components/OptionStrikeSignalTable';
@@ -20,6 +21,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import LandingPage from './pages/LandingPage';
 import IpoPage from './pages/ipo/IpoPage';
+import IpoDetail from './pages/ipo/IpoDetail';
 import TradeJournal from './pages/TradeJournal';
 import { AnalyticsPage } from './pages/Analytics/AnalyticsPage';
 import { PaperTradingPage } from './pages/PaperTrading/PaperTradingPage';
@@ -1797,6 +1799,7 @@ function Dashboard() {
         <OIStrikeMonitor data={oiStrikeMonitor} selectedIndex={selectedIndex} />
         <OrderBlocksPanel symbol={selectedIndex} />
         <SupplyDemandPanel symbol={selectedIndex} />
+        <SupertrendPanel symbol={selectedIndex} socket={socketRef.current} />
         <SmartMoneyPanel symbol={selectedIndex} />
 
         {/* Options Strike Signal Table */}
@@ -2120,7 +2123,7 @@ function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <MotionConfig reducedMotion="user"><Routes><Route path="/" element={<LandingPage />} /><Route path="/ipo" element={<IpoPage />} /><Route path="*" element={<EntryGate><AppContent /></EntryGate>} /></Routes></MotionConfig>
+        <MotionConfig reducedMotion="user"><Routes><Route path="/" element={<LandingPage />} /><Route path="/ipo" element={<IpoPage />} /><Route path="/ipo/:slug" element={<IpoDetail />} /><Route path="*" element={<EntryGate><AppContent /></EntryGate>} /></Routes></MotionConfig>
       </AuthProvider>
     </BrowserRouter>
   );
