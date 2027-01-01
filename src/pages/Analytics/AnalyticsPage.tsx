@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { io, Socket } from 'socket.io-client';
 import { SERVER_URL, useAuth } from '../../context/AuthContext';
 import {
@@ -21,6 +22,7 @@ import {
 
 export const AnalyticsPage: React.FC = () => {
   const { getAccessToken } = useAuth();
+  const reducedMotion = useReducedMotion();
   const socketRef = useRef<Socket | null>(null);
 
   // Global filter states
@@ -34,7 +36,7 @@ export const AnalyticsPage: React.FC = () => {
   const [isMarketHours, setIsMarketHours] = useState<boolean>(false);
 
   // Level & Analysis states
-  const [activeLevel, setActiveLevel] = useState<'L1' | 'L2' | 'L3'>('L1');
+  const [activeLevel, setActiveLevel] = useState<'L1' | 'L2' | 'L3' | 'PREMIUM' | 'CHAIN' | 'RADAR'>('L1');
   const [selectedStrikeForAnalysis, setSelectedStrikeForAnalysis] = useState<number | null>(null);
   const [comparisonStrikes, setComparisonStrikes] = useState<number[]>([]);
 
@@ -193,7 +195,7 @@ export const AnalyticsPage: React.FC = () => {
   const availableStrikeNumbers = (chainData?.strikes || []).map((s) => s.strike);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 font-sans">
+    <div className="min-h-screen bg-transparent text-slate-100 p-4 sm:p-6 font-sans terminal-numbers">
       <div className="max-w-[1700px] mx-auto space-y-4">
         {/* Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
@@ -212,7 +214,7 @@ export const AnalyticsPage: React.FC = () => {
           </div>
 
           {/* Level Switcher Tabs */}
-          <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800 shadow-inner">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800 shadow-inner">
             <button
               onClick={() => setActiveLevel('L1')}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-black rounded-lg transition-all ${
@@ -263,6 +265,12 @@ export const AnalyticsPage: React.FC = () => {
                 </span>
               )}
             </button>
+            {([['PREMIUM', 'Premium Decay'], ['CHAIN', 'OI Heatmap'], ['RADAR', 'Event Radar']] as const).map(([level, label]) => (
+              <button key={level} type="button" onClick={() => setActiveLevel(level)} aria-pressed={activeLevel === level}
+                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${activeLevel === level ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -288,8 +296,9 @@ export const AnalyticsPage: React.FC = () => {
           onRefresh={() => loadChain(false)}
         />
 
-        <MarketRadarPanel index={selectedIndex} expiry={selectedExpiry} liveTimestamp={chainData?.timestamp || ''} availableStrikes={availableStrikeNumbers} onOpenStrike={(strike, side) => {handleSelectStrikeForAnalysis(strike, side); window.setTimeout(() => document.getElementById('radar-strike-analysis')?.scrollIntoView({behavior:'smooth'}), 100);}} />
-        <PremiumDecayPanel index={selectedIndex} expiry={selectedExpiry} liveTimestamp={chainData?.timestamp || ''} />
+        <AnimatePresence mode="wait"><motion.div key={activeLevel} initial={reducedMotion ? false : {opacity: 0, y: 6}} animate={{opacity: 1, y: 0}} exit={reducedMotion ? {} : {opacity: 0, y: -4}} transition={{duration: .18}} className="space-y-4">
+        {(activeLevel === 'CHAIN' || activeLevel === 'RADAR') && <MarketRadarPanel view={activeLevel === 'CHAIN' ? 'chain' : 'events'} index={selectedIndex} expiry={selectedExpiry} liveTimestamp={chainData?.timestamp || ''} availableStrikes={availableStrikeNumbers} onOpenStrike={(strike, side) => {handleSelectStrikeForAnalysis(strike, side); window.setTimeout(() => document.getElementById('radar-strike-analysis')?.scrollIntoView({behavior:'smooth'}), 100);}} />}
+        {activeLevel === 'PREMIUM' && <PremiumDecayPanel index={selectedIndex} expiry={selectedExpiry} liveTimestamp={chainData?.timestamp || ''} />}
 
         {/* Error Alert if any */}
         {error && (
@@ -343,6 +352,7 @@ export const AnalyticsPage: React.FC = () => {
             atmStrike={chainData?.atm_strike}
           />
         )}
+        </motion.div></AnimatePresence>
       </div>
     </div>
   );

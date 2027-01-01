@@ -18,6 +18,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import EntryGate, { useGateRole } from './components/EntryGate';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import LandingPage from './pages/LandingPage';
 import TradeJournal from './pages/TradeJournal';
 import { AnalyticsPage } from './pages/Analytics/AnalyticsPage';
 import { PaperTradingPage } from './pages/PaperTrading/PaperTradingPage';
@@ -39,7 +40,10 @@ import {
 import annotationPlugin from 'chartjs-plugin-annotation';
 import zoomPlugin from 'chartjs-plugin-zoom';
 import { Line } from 'react-chartjs-2';
-import { Activity, Wifi, WifiOff, RefreshCw, ChevronDown, LogOut, BookOpen, Volume2, VolumeX, Bell, BarChart2, Eye, EyeOff } from 'lucide-react';
+import { Activity, RefreshCw, ChevronDown, LogOut, BookOpen, Volume2, VolumeX, Bell, BarChart2, Eye, EyeOff } from 'lucide-react';
+import { motion, AnimatePresence, MotionConfig, useReducedMotion } from 'framer-motion';
+import { LiveValue } from './components/terminal/LiveValue';
+import { IndexSwitcher, PanelSkeleton, StreamStatus } from './components/terminal/TerminalUI';
 import { playCrossoverBeep, testBeepSound } from './utils/audioAlert';
 
 ChartJS.register(
@@ -108,9 +112,9 @@ function NavBar() {
   const isActive = (path: string) => location.pathname === path;
 
   return (
-    <div className="bg-gray-800/90 backdrop-blur-xl border-b border-gray-700/50 px-6 py-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-6">
+    <div className="terminal-nav px-4 sm:px-6 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-4">
           <Link to="/" className="flex items-center space-x-3">
             <div className="p-2 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg">
               <Activity className="h-5 w-5 text-white" />
@@ -118,10 +122,10 @@ function NavBar() {
             <span className="text-lg font-bold text-white hidden sm:block">OI Monitor</span>
           </Link>
 
-          <nav className="flex items-center space-x-1">
+          <nav className="flex flex-wrap items-center gap-1">
             <Link
-              to="/"
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${isActive('/')
+              to="/app"
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${isActive('/app')
                   ? 'bg-blue-500/20 text-blue-400'
                   : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
                 }`}
@@ -187,6 +191,7 @@ function NavBar() {
 // ==================== DASHBOARD (existing chart logic) ====================
 function Dashboard() {
   const { getAccessToken } = useAuth();
+  const reducedMotion = useReducedMotion();
 
   const [data, setData] = useState<DataPoint[]>([]);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>({
@@ -224,7 +229,6 @@ function Dashboard() {
 
 
   const [selectedIndex, setSelectedIndex] = useState<string>('NIFTY');
-  const [showIndexDropdown, setShowIndexDropdown] = useState(false);
   const [indexValue, setIndexValue] = useState<number>(0);
 
   const [top10CEStrikes, setTop10CEStrikes] = useState<number[]>([]);
@@ -449,7 +453,7 @@ function Dashboard() {
       setCurrentMaxPE(response.current_max_pe);
       setCurrentSecondCE(response.current_second_ce);
       setCurrentSecondPE(response.current_second_pe);
-      setOiLevels(response.oi_levels ?? null);
+      setOiLevels(response.oi_levels_basis === 'nse_day_change_oi' ? response.oi_levels ?? null : null);
 
       setCeArrays(response.ce_oi_arrays || {});
       setPeArrays(response.pe_oi_arrays || {});
@@ -554,7 +558,7 @@ function Dashboard() {
       setCurrentMaxPE(response.current_max_pe);
       setCurrentSecondCE(response.current_second_ce);
       setCurrentSecondPE(response.current_second_pe);
-      setOiLevels(response.oi_levels ?? null);
+      setOiLevels(response.oi_levels_basis === 'nse_day_change_oi' ? response.oi_levels ?? null : null);
 
       // Prioritize full maps for all strikes
       if (response.ce_oi_arrays) {
@@ -717,7 +721,7 @@ function Dashboard() {
         if (response.current_max_pe) setCurrentMaxPE(response.current_max_pe);
         if (response.current_second_ce) setCurrentSecondCE(response.current_second_ce);
         if (response.current_second_pe) setCurrentSecondPE(response.current_second_pe);
-        setOiLevels(response.oi_levels ?? null);
+        setOiLevels(response.oi_levels_basis === 'nse_day_change_oi' ? response.oi_levels ?? null : null);
         if (response.ce_oi_arrays) setCeArrays(response.ce_oi_arrays);
         if (response.pe_oi_arrays) setPeArrays(response.pe_oi_arrays);
         if (response.underlying_diff_array) setUnderlyingArray(response.underlying_diff_array);
@@ -807,7 +811,7 @@ function Dashboard() {
         if (result.top_10_pe_strikes) setTop10PEStrikes(result.top_10_pe_strikes);
         if (result.current_max_ce) setCurrentMaxCE(result.current_max_ce);
         if (result.current_max_pe) setCurrentMaxPE(result.current_max_pe);
-        setOiLevels(result.oi_levels ?? null);
+        setOiLevels(result.oi_levels_basis === 'nse_day_change_oi' ? result.oi_levels ?? null : null);
         if (result.ce_oi_arrays) setCeArrays(result.ce_oi_arrays);
         if (result.pe_oi_arrays) setPeArrays(result.pe_oi_arrays);
         if (result.underlying_diff_array) setUnderlyingArray(result.underlying_diff_array);
@@ -1084,7 +1088,7 @@ function Dashboard() {
         const isMax = strike === currentMaxCE;
         const isSecondMax = strike === currentSecondCE;
         datasets.push({
-          label: `CE ${strike}${isMax ? ' (OI change 1)' : isSecondMax ? ' (OI change 2)' : ''}`,
+          label: `CE ${strike}${isMax ? ' (first-snapshot rank 1)' : isSecondMax ? ' (first-snapshot rank 2)' : ''}`,
           data: alignSeries(ceArrays[strike], targetLen),
           borderColor: CE_STRIKE_COLORS[ceColorIndex % CE_STRIKE_COLORS.length],
           backgroundColor: `${CE_STRIKE_COLORS[ceColorIndex % CE_STRIKE_COLORS.length]}20`,
@@ -1106,7 +1110,7 @@ function Dashboard() {
         const isMax = strike === currentMaxPE;
         const isSecondMax = strike === currentSecondPE;
         datasets.push({
-          label: `PE ${strike}${isMax ? ' (OI change 1)' : isSecondMax ? ' (OI change 2)' : ''}`,
+          label: `PE ${strike}${isMax ? ' (first-snapshot rank 1)' : isSecondMax ? ' (first-snapshot rank 2)' : ''}`,
           data: alignSeries(peArrays[strike], targetLen),
           borderColor: PE_STRIKE_COLORS[peColorIndex % PE_STRIKE_COLORS.length],
           backgroundColor: `${PE_STRIKE_COLORS[peColorIndex % PE_STRIKE_COLORS.length]}20`,
@@ -1565,115 +1569,39 @@ function Dashboard() {
     };
   }, [selectedIndex, oiLevels, firstFetchIndexValue, userPivotLevels, showStrikeAxisLabels]);
 
+  const activeExpiry = Object.values(strikeVwapData).find(item => item.expiry)?.expiry;
+  const recentPoint = data[data.length - 1];
+  const flowClass = !recentPoint || recentPoint.pe_change === recentPoint.ce_change ? '' : recentPoint.pe_change > recentPoint.ce_change ? 'terminal-flow-up' : 'terminal-flow-down';
+  const entrance = (delay: number) => reducedMotion ? {} : {initial: {opacity: 0, y: 8}, animate: {opacity: 1, y: 0}, transition: {duration: .25, delay}};
   return (
-    <div className="text-white">
-      {/* Dashboard Header */}
-      <div className="bg-gray-800 border-b border-gray-700 px-6 py-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center space-x-4">
-            <div>
-              <h1 className="text-2xl font-bold text-white">Option Chain Monitor</h1>
-              <p className="text-gray-400">Real-time PE & CE Change Tracking</p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-4">
-            <div className="flex items-center space-x-2">
-              {connectionStatus.connected ? (
-                <Wifi className="h-5 w-5 text-green-500" />
-              ) : (
-                <WifiOff className="h-5 w-5 text-red-500" />
-              )}
-              <span className="text-sm text-gray-300">
-                {connectionStatus.connected ? 'Connected' : 'Disconnected'}
-              </span>
-            </div>
-            {lastUpdate && (
-              <div className="text-sm text-gray-400">
-                Last Update: <span className="text-white font-mono">{lastUpdate}</span>
-              </div>
-            )}
-            <button
-              onClick={requestFullData}
-              className="flex items-center space-x-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
-            >
-              <RefreshCw className="h-4 w-4" />
-              <span className="text-sm">Refresh</span>
-            </button>
-          </div>
+    <div className={`terminal-numbers text-white ${flowClass}`}>
+      <header className="px-4 sm:px-6 pt-6 pb-4">
+        <div className="max-w-[1800px] mx-auto flex flex-wrap items-start justify-between gap-4">
+          <div><div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.18em] text-emerald-400"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400"/>Market workspace</div><h1 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-slate-100">Option chain monitor</h1><p className="mt-1 text-sm text-slate-400">Live open interest, price action and market structure</p></div>
+          <button onClick={requestFullData} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[.04] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[.08] transition-colors"><RefreshCw className="h-3.5 w-3.5"/>Refresh</button>
         </div>
-      </div>
-
-      {/* News Ticker */}
-      <div className="bg-gradient-to-r from-blue-900 to-purple-900 border-b border-gray-700 py-3 overflow-hidden">
-        <div className="animate-marquee whitespace-nowrap">
-          <span className="text-lg font-semibold text-yellow-300 mx-8">📰 Breaking News Headlines</span>
-          <span className="text-white mx-8">• Market Update: NIFTY shows strong momentum in options activity</span>
-          <span className="text-white mx-8">• Options traders eye key resistance levels</span>
-          <span className="text-white mx-8">• High volatility expected in upcoming trading session</span>
-          <span className="text-white mx-8">• Technical indicators suggest bullish sentiment</span>
-          <span className="text-lg font-semibold text-yellow-300 mx-8">📰 Breaking News Headlines</span>
-          <span className="text-white mx-8">• Market Update: NIFTY shows strong momentum in options activity</span>
-          <span className="text-white mx-8">• Options traders eye key resistance levels</span>
-          <span className="text-white mx-8">• High volatility expected in upcoming trading session</span>
-        </div>
-      </div>
-
-      {/* Index Value Display */}
-      <div className="bg-gray-800 border-b border-gray-700 px-6 py-4">
-        <div className="flex items-center justify-between max-w-md">
-          <div className="relative">
-            <button
-              onClick={() => setShowIndexDropdown(!showIndexDropdown)}
-              className="flex items-center space-x-2 px-4 py-2 bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors font-semibold"
-            >
-              <span>{selectedIndex}</span>
-              <ChevronDown className="h-4 w-4" />
-            </button>
-
-            {showIndexDropdown && (
-              <div className="absolute top-full mt-1 bg-gray-700 rounded-lg shadow-xl border border-gray-600 z-50 min-w-[160px]">
-                {INDEX_OPTIONS.map((option) => (
-                  <button
-                    key={option}
-                    onClick={() => {
-                      setSelectedIndex(option);
-                      setShowIndexDropdown(false);
-                    }}
-                    className="block w-full text-left px-4 py-2 hover:bg-gray-600 first:rounded-t-lg last:rounded-b-lg text-orange-400 font-semibold"
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center space-x-3">
-            <span className="text-gray-400">Current Value:</span>
-            <span className="text-3xl font-bold text-green-400">{indexValue.toFixed(2)}</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="p-6">
+        <div className="max-w-[1800px] mx-auto mt-5"><StreamStatus key={selectedIndex} connected={connectionStatus.connected} timestamp={lastUpdate} expiry={activeExpiry}/></div>
+      </header>
+      <div className="px-4 sm:px-6 pb-3"><motion.div {...entrance(0)} className="terminal-surface p-4 sm:p-5 max-w-[1800px] mx-auto flex flex-wrap items-center justify-between gap-5"><div className="space-y-2"><div className="text-[10px] font-semibold uppercase tracking-[.16em] text-slate-400">Index</div><IndexSwitcher indices={INDEX_OPTIONS} selected={selectedIndex} onSelect={setSelectedIndex} layoutId="dashboard-index"/></div><div className="text-left sm:text-right"><div className="text-[10px] uppercase tracking-[.16em] text-slate-400">{selectedIndex} spot</div><LiveValue key={selectedIndex} value={indexValue > 0 ? indexValue : null} format={value => value.toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2})} className="mt-1 text-3xl font-semibold tracking-tight text-slate-100"/></div></motion.div></div>
+      <div className="p-4 sm:p-6 max-w-[1848px] mx-auto">
         {/* NIFTY Expected Range Calculator Card (Horizontal Layout: Daily Left, Weekly Middle, Monthly Right) */}
-        <div className="mb-4">
+        <motion.div {...entrance(.04)} className="mb-4">
           <NiftyExpectedRangeCard
             data={expectedRange}
             selectedIndex={selectedIndex}
             spotPrice={indexValue}
             vix={indiaVix}
           />
-        </div>
+        </motion.div>
 
         {/* CE Strikes (Left) & PE Strikes (Right) side-by-side */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <motion.div {...entrance(.08)} className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
           {/* CE Strikes Section (Left) */}
-          <div className="bg-gray-800 rounded-lg p-3.5 border border-blue-500/30 shadow-md">
+          <div className="terminal-surface terminal-card p-4">
             <div className="flex items-center justify-between mb-2.5">
               <div className="flex items-center space-x-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
-                <h3 className="text-sm font-bold text-blue-400 uppercase tracking-wide">CE Strikes (OI Change)</h3>
+                <h3 className="text-sm font-bold text-blue-400 uppercase tracking-wide">CE Strikes (change since first snapshot)</h3>
               </div>
               <div className="relative">
                 <button
@@ -1701,32 +1629,30 @@ function Dashboard() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {getSelectedCEStrikes().map((strike) => {
+              <AnimatePresence initial={false}>{getSelectedCEStrikes().map((strike) => {
                 const greeks = strikeGreeks[`CE_${strike}`] || { iv: 0, gamma: 0, delta: 0, theta: 0, vega: 0 };
                 const isMax = strike === currentMaxCE;
                 const isSecondMax = strike === currentSecondCE;
 
                 return (
-                  <div
+                  <motion.div
+                    initial={reducedMotion ? false : {opacity: 0, y: 6, scale: .98}}
+                    animate={{opacity: 1, y: 0, scale: 1}}
+                    exit={reducedMotion ? {opacity: 0} : {opacity: 0, scale: .98}}
+                    transition={{duration: .2}}
                     key={`ce-${strike}`}
-                    className={`p-2.5 rounded-lg border-2 ${
-                      isMax
-                        ? 'bg-blue-600 border-blue-400'
-                        : isSecondMax
-                        ? 'bg-blue-900/60 border-blue-400/80'
-                        : 'bg-gray-700 border-gray-600'
-                    }`}
+                    className="terminal-strike terminal-strike-ce p-2.5 rounded-lg border border-blue-500/30 bg-white/[0.03] backdrop-blur-xl"
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-base font-bold">{strike}</span>
+                      <LiveValue value={strike} className="text-base font-bold"/>
                       {isMax && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-orange-600 text-white border border-orange-400">
-                          OI change 1
+                          Snapshot rank 1
                         </span>
                       )}
                       {isSecondMax && !isMax && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-amber-600 text-white border border-amber-400">
-                          OI change 2
+                          Snapshot rank 2
                         </span>
                       )}
                       {!isMax && !isSecondMax && (
@@ -1741,37 +1667,37 @@ function Dashboard() {
                     <div className="space-y-0.5 text-xs">
                       <div className="flex justify-between">
                         <span className="text-gray-300">IV:</span>
-                        <span className="font-semibold text-blue-300">{`${(greeks.iv ?? 0).toFixed(2)}%`}</span>
+                        <LiveValue className="font-semibold text-blue-300" value={greeks.iv} format={v => `${v.toFixed(2)}%`} />
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Δ:</span>
-                        <span className="font-semibold text-green-300">{(greeks.delta ?? 0) > 0 ? '+' : ''}{(greeks.delta ?? 0).toFixed(3)}</span>
+                        <LiveValue className="font-semibold text-green-300" value={greeks.delta} format={v => `${v > 0 ? "+" : ""}${v.toFixed(3)}`} />
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Γ:</span>
-                        <span className="font-semibold text-purple-300">{(greeks.gamma ?? 0).toFixed(4)}</span>
+                        <LiveValue className="font-semibold text-purple-300" value={greeks.gamma} format={v => v.toFixed(4)} />
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Θ:</span>
-                        <span className="font-semibold text-red-300">{(greeks.theta ?? 0) < 0 ? '' : '+'}{(greeks.theta ?? 0).toFixed(2)}</span>
+                        <LiveValue className="font-semibold text-red-300" value={greeks.theta} format={v => `${v < 0 ? "" : "+"}${v.toFixed(2)}`} />
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">ν:</span>
-                        <span className="font-semibold text-yellow-300">{(greeks.vega ?? 0).toFixed(3)}</span>
+                        <LiveValue className="font-semibold text-yellow-300" value={greeks.vega} format={v => v.toFixed(3)} />
                       </div>
                     </div>
-                  </div>
+                  </motion.div>
                 );
-              })}
+              })}</AnimatePresence>
             </div>
           </div>
 
           {/* PE Strikes Section (Right) */}
-          <div className="bg-gray-800 rounded-lg p-3.5 border border-orange-500/30 shadow-md">
+          <div className="terminal-surface terminal-card p-4">
             <div className="flex items-center justify-between mb-2.5">
               <div className="flex items-center space-x-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-500"></span>
-                <h3 className="text-sm font-bold text-orange-400 uppercase tracking-wide">PE Strikes (OI Change)</h3>
+                <h3 className="text-sm font-bold text-orange-400 uppercase tracking-wide">PE Strikes (change since first snapshot)</h3>
               </div>
               <div className="relative">
                 <button
@@ -1799,32 +1725,30 @@ function Dashboard() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {getSelectedPEStrikes().map((strike) => {
+              <AnimatePresence initial={false}>{getSelectedPEStrikes().map((strike) => {
                 const greeks = strikeGreeks[`PE_${strike}`] || { iv: 0, gamma: 0, delta: 0, theta: 0, vega: 0 };
                 const isMax = strike === currentMaxPE;
                 const isSecondMax = strike === currentSecondPE;
 
                 return (
-                  <div
+                  <motion.div
+                    initial={reducedMotion ? false : {opacity: 0, y: 6, scale: .98}}
+                    animate={{opacity: 1, y: 0, scale: 1}}
+                    exit={reducedMotion ? {opacity: 0} : {opacity: 0, scale: .98}}
+                    transition={{duration: .2}}
                     key={`pe-${strike}`}
-                    className={`p-2.5 rounded-lg border-2 ${
-                      isMax
-                        ? 'bg-orange-600 border-orange-400'
-                        : isSecondMax
-                        ? 'bg-orange-900/60 border-orange-400/80'
-                        : 'bg-gray-700 border-gray-600'
-                    }`}
+                    className="terminal-strike terminal-strike-pe p-2.5 rounded-lg border border-orange-500/30 bg-white/[0.03] backdrop-blur-xl"
                   >
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-base font-bold">{strike}</span>
+                      <LiveValue value={strike} className="text-base font-bold"/>
                       {isMax && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-blue-600 text-white border border-blue-400">
-                          OI change 1
+                          Snapshot rank 1
                         </span>
                       )}
                       {isSecondMax && !isMax && (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-cyan-600 text-white border border-cyan-400">
-                          OI change 2
+                          Snapshot rank 2
                         </span>
                       )}
                       {!isMax && !isSecondMax && (
@@ -1839,31 +1763,31 @@ function Dashboard() {
                     <div className="space-y-0.5 text-xs">
                       <div className="flex justify-between">
                         <span className="text-gray-300">IV:</span>
-                        <span className="font-semibold text-blue-300">{`${(greeks.iv ?? 0).toFixed(2)}%`}</span>
+                        <LiveValue className="font-semibold text-blue-300" value={greeks.iv} format={v => `${v.toFixed(2)}%`} />
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Δ:</span>
-                        <span className="font-semibold text-green-300">{(greeks.delta ?? 0) > 0 ? '+' : ''}{(greeks.delta ?? 0).toFixed(3)}</span>
+                        <LiveValue className="font-semibold text-green-300" value={greeks.delta} format={v => `${v > 0 ? "+" : ""}${v.toFixed(3)}`} />
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Γ:</span>
-                        <span className="font-semibold text-purple-300">{(greeks.gamma ?? 0).toFixed(4)}</span>
+                        <LiveValue className="font-semibold text-purple-300" value={greeks.gamma} format={v => v.toFixed(4)} />
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">Θ:</span>
-                        <span className="font-semibold text-red-300">{(greeks.theta ?? 0) < 0 ? '' : '+'}{(greeks.theta ?? 0).toFixed(2)}</span>
+                        <LiveValue className="font-semibold text-red-300" value={greeks.theta} format={v => `${v < 0 ? "" : "+"}${v.toFixed(2)}`} />
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-300">ν:</span>
-                        <span className="font-semibold text-yellow-300">{(greeks.vega ?? 0).toFixed(3)}</span>
+                        <LiveValue className="font-semibold text-yellow-300" value={greeks.vega} format={v => v.toFixed(3)} />
                       </div>
                     </div>
-                  </div>
+                  </motion.div>
                 );
-              })}
+              })}</AnimatePresence>
             </div>
           </div>
-        </div>
+        </motion.div>
 
         {/* PE vs CE OI, CHG_IN_OI, LTP Horizontal Bipolar Monitors */}
         <TotalsBipolarMonitor totalsData={totalsData} selectedIndex={selectedIndex} />
@@ -1876,7 +1800,7 @@ function Dashboard() {
 
         {/* Options Strike Signal Table */}
         {strikeChain.length > 0 && (() => {
-          // Automatic levels use the active expiry's total OI on each side of spot.
+          // Automatic levels use the active expiry's NSE OI change on each side of spot.
           // Manual pivots remain independently visible on the chart.
           const autoR1 = oiLevels?.r1;
           const autoR2 = oiLevels?.r2;
@@ -1912,7 +1836,7 @@ function Dashboard() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
 
           {/* Strike OI Chart */}
-          <div className="bg-gray-800 rounded-lg p-5 border border-gray-700 shadow-lg">
+          <div className="terminal-surface terminal-card p-5">
             <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full bg-blue-400 animate-pulse" />
@@ -1962,26 +1886,14 @@ function Dashboard() {
             </div>
 
             <p className="mb-3 text-xs text-gray-300">
-              Total OI levels · R1 {oiLevels?.r1 ?? '—'} · R2 {oiLevels?.r2 ?? '—'} · S1 {oiLevels?.s1 ?? '—'} · S2 {oiLevels?.s2 ?? '—'}
-              {!oiLevels && ' · Waiting for a verified option-chain snapshot'}
+              Change in OI levels · R1 {oiLevels?.r1 ?? '—'} · R2 {oiLevels?.r2 ?? '—'} · S1 {oiLevels?.s1 ?? '—'} · S2 {oiLevels?.s2 ?? '—'}
+              {!oiLevels && ' · Waiting for verified change-in-OI levels; update the backend if needed'}
             </p>
             <div className="h-[560px] w-full">
               {isLoading ? (
-                <div className="flex items-center justify-center h-full">
-                  <div className="flex items-center space-x-2">
-                    <RefreshCw className="h-6 w-6 animate-spin text-blue-500" />
-                    <span className="text-gray-300">Loading strike data...</span>
-                  </div>
-                </div>
+                <PanelSkeleton label="Loading strike observations" />
               ) : indexLoading[selectedIndex] ? (
-                <div className="flex items-center justify-center h-full">
-                  <div className="flex flex-col items-center space-y-3">
-                    <RefreshCw className="h-8 w-8 animate-spin text-yellow-500" />
-                    <span className="text-yellow-300 font-semibold">Waiting for first fetch for {selectedIndex}...</span>
-                    <span className="text-gray-400 text-sm">Data will appear within 60 seconds</span>
-                  </div>
-                </div>
-              ) : timestamps.length > 0 ? (
+                <PanelSkeleton label={`Waiting for ${selectedIndex} observations`} />              ) : timestamps.length > 0 ? (
                 <Line ref={strikeChartRef} data={strikeChartData} options={strikeChartOptions} />
               ) : (
                 <div className="flex items-center justify-center h-full">
@@ -1992,7 +1904,7 @@ function Dashboard() {
           </div>
 
           {/* PE/CE Change Chart */}
-          <div className="bg-gray-800 rounded-lg p-5 border border-gray-700 shadow-lg">
+          <div className="terminal-surface terminal-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -2083,21 +1995,9 @@ function Dashboard() {
 
             <div className="h-[560px] w-full">
               {isLoading ? (
-                <div className="flex items-center justify-center h-full">
-                  <div className="flex items-center space-x-2">
-                    <RefreshCw className="h-6 w-6 animate-spin text-blue-500" />
-                    <span className="text-gray-300">Loading chart data...</span>
-                  </div>
-                </div>
+                <PanelSkeleton label="Loading chart observations" />
               ) : indexLoading[selectedIndex] ? (
-                <div className="flex items-center justify-center h-full">
-                  <div className="flex flex-col items-center space-y-3">
-                    <RefreshCw className="h-8 w-8 animate-spin text-yellow-500" />
-                    <span className="text-yellow-300 font-semibold">Waiting for first fetch for {selectedIndex}...</span>
-                    <span className="text-gray-400 text-sm">Data will appear within 60 seconds</span>
-                  </div>
-                </div>
-              ) : data.length > 0 ? (
+                <PanelSkeleton label={`Waiting for ${selectedIndex} observations`} />              ) : data.length > 0 ? (
                 <Line ref={chartRef} data={chartData} options={chartOptions} />
               ) : (
                 <div className="flex items-center justify-center h-full">
@@ -2110,13 +2010,13 @@ function Dashboard() {
       </div>
 
       {/* Pivot Dialog */}
-      <PivotDialog
+      <AnimatePresence>{showPivotDialog && <PivotDialog
         isOpen={showPivotDialog}
         onClose={() => setShowPivotDialog(false)}
         values={pivotFormValues}
         onChange={handlePivotChange}
         onSave={handleSavePivotLevels}
-      />
+      />}</AnimatePresence>
 
       <style>{`
         @keyframes marquee {
@@ -2165,9 +2065,9 @@ function AppContent() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route
-        path="/"
+        path="/app"
         element={
-          <div className="min-h-screen bg-gray-900">
+          <div className="terminal-shell">
             <NavBar />
             <Dashboard />
           </div>
@@ -2188,7 +2088,7 @@ function AppContent() {
         path="/analytics"
         element={
           <ProtectedRoute>
-            <div className="min-h-screen bg-gray-950">
+            <div className="terminal-shell">
               <NavBar />
               <AnalyticsPage />
             </div>
@@ -2200,7 +2100,7 @@ function AppContent() {
         element={
           gateRole === 'full' ? (
             <ProtectedRoute>
-              <div className="min-h-screen bg-slate-950">
+              <div className="terminal-shell">
                 <NavBar />
                 <PaperTradingPage />
               </div>
@@ -2217,13 +2117,11 @@ function AppContent() {
 
 function App() {
   return (
-    <EntryGate>
-      <BrowserRouter>
-        <AuthProvider>
-          <AppContent />
-        </AuthProvider>
-      </BrowserRouter>
-    </EntryGate>
+    <BrowserRouter>
+      <AuthProvider>
+        <MotionConfig reducedMotion="user"><Routes><Route path="/" element={<LandingPage />} /><Route path="*" element={<EntryGate><AppContent /></EntryGate>} /></Routes></MotionConfig>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 

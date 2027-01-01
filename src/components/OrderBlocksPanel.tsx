@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Chart as ChartJS, LinearScale, PointElement, Tooltip, type Plugin } from 'chart.js';
 import { Scatter } from 'react-chartjs-2';
 import { Clock, Eye, EyeOff, Sliders } from 'lucide-react';
@@ -45,7 +46,14 @@ const stamp = (t: number) =>
 
 const money = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
+const zoneKey = (z: Zone) => `${z.origin}:${z.top}:${z.bottom}:${z.break_time}`;
+
 function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const chartRef = useRef<ChartJS<'scatter'>>(null);
+  const highlightRef = useRef<string | null>(null);
+  useEffect(() => { highlightRef.current = highlight; chartRef.current?.draw(); }, [highlight]);
+  const reduced = useReducedMotion();
   const [showFutures, setShowFutures] = useState(false);
   const bars = data.live && !preview ? data.candles.slice(0, -1) : data.candles;
   const state = preview && data.preview ? data.preview : data.confirmed;
@@ -97,7 +105,9 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
           const top = band.y;
           const bottom = band.y + band.height;
           const segment = (from: number, to: number, color: string, dash: boolean) => {
-            ctx.fillStyle = color + '55';
+            const active = highlightRef.current === zoneKey(z);
+            ctx.fillStyle = color + (active ? '99' : '55');
+            ctx.lineWidth = active ? 3 : 1;
             ctx.fillRect(from, top, to - from, bottom - top);
             ctx.strokeStyle = color;
             ctx.setLineDash(dash ? [6, 4] : []);
@@ -160,8 +170,9 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
         className="rounded border border-gray-700 px-3 py-1 text-xs text-gray-300">
         {showFutures ? 'Hide futures overlay' : 'Show futures overlay'}
       </button>
-      <div className="h-[28rem] rounded-lg border border-gray-800 bg-gray-950/90 p-2">
+      <div className="relative h-[28rem] rounded-lg border border-gray-800 bg-gray-950/90 p-2" onMouseLeave={() => setHighlight(null)}>
         <Scatter
+          ref={chartRef}
           plugins={[paint]}
           key={JSON.stringify([bars[0].time, bars[bars.length - 1], state, preview, showFutures])}
           data={{
@@ -179,9 +190,30 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
             maintainAspectRatio: false,
             animation: false,
             interaction: { intersect: false, mode: 'nearest', axis: 'x' },
+            onHover: (event) => {
+              const chart = chartRef.current;
+              if (!chart || event.x == null || event.y == null) return;
+              const { x, y } = chart.scales;
+              const px = (time: number) => { if (time < bars[0].time) return chart.chartArea.left; const i = bars.findIndex(b => b.time >= time); return i < 0 ? chart.chartArea.right : x.getPixelForValue(i); };
+              const hit = zones.find(z => event.x! >= px(z.origin) && event.x! <= chart.chartArea.right && event.y! >= Math.min(y.getPixelForValue(z.top), y.getPixelForValue(z.bottom)) && event.y! <= Math.max(y.getPixelForValue(z.top), y.getPixelForValue(z.bottom)));
+              setHighlight(hit ? zoneKey(hit) : null);
+            },
             plugins: {
               legend: { display: false },
               tooltip: {
+                enabled: false,
+                external: ({ chart, tooltip }) => {
+                  const parent = chart.canvas.parentElement;
+                  if (!parent) return;
+                  let element = parent.querySelector<HTMLDivElement>('.zone-chart-tooltip');
+                  if (!element) { element = document.createElement('div'); element.className = 'zone-chart-tooltip'; parent.appendChild(element); }
+                  if (!tooltip.opacity) { element.style.opacity = '0'; return; }
+                  element.textContent = '';
+                  const lines = [...tooltip.title, ...tooltip.body.flatMap(item => item.lines)];
+                  lines.forEach((line, index) => { const row = document.createElement('div'); row.textContent = line; if (!index) row.className = 'zone-chart-tooltip-title'; element!.appendChild(row); });
+                  element.style.opacity = '1';
+                  element.style.transform = `translate(${Math.min(tooltip.caretX + 14, chart.width - 215)}px, ${Math.max(8, tooltip.caretY - 35)}px)`;
+                },
                 backgroundColor: 'rgba(15, 23, 42, 0.95)',
                 borderColor: '#334155',
                 borderWidth: 1,
@@ -231,12 +263,14 @@ function ZoneChart({ data, preview }: { data: Payload; preview: boolean }) {
           [state.bullish_breakers, 'Bull Breaker', '#34d399'],
           [state.bearish_breakers, 'Bear Breaker', '#fb7185'],
         ] as const).flatMap(([blocks, name, color]) => blocks.map((z, i) => (
-          <div key={name + z.origin + i} className="rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-xs"
-            style={{ borderLeft: '4px solid ' + color }}>
+          <motion.div key={name + z.origin + i} initial={reduced ? false : {opacity: 0, y: 8}} whileInView={{opacity: 1, y: 0}} viewport={{once: true}} transition={{duration: .2, delay: Math.min(i * .04, .12)}} tabIndex={0}
+            onMouseEnter={() => setHighlight(zoneKey(z))} onMouseLeave={() => setHighlight(null)} onFocus={() => setHighlight(zoneKey(z))} onBlur={() => setHighlight(null)}
+            className={`terminal-zone-card rounded-lg border bg-gray-950 px-3 py-2 text-xs ${highlight === zoneKey(z) ? 'zone-highlighted' : 'border-gray-700'}`}
+            style={{ borderLeft: '4px solid ' + color, borderColor: highlight === zoneKey(z) ? color : undefined }}>
             <strong style={{ color }}>{name}</strong>
             <div className="mt-1 font-mono text-gray-100">{money(z.bottom)} – {money(z.top)}</div>
             <div className="text-gray-400">{stamp(z.origin)} IST</div>
-          </div>
+          </motion.div>
         )))}
       </div>
     </div>
@@ -285,7 +319,7 @@ export default function OrderBlocksPanel({ symbol }: { symbol: string }) {
     'w-16 rounded-md border border-gray-700 bg-gray-900 px-2 py-1 text-xs font-mono text-white focus:border-blue-500 focus:outline-none';
 
   return (
-    <section className="bg-gray-900 rounded-xl p-5 border border-gray-700/80 shadow-2xl space-y-4 mb-6">
+    <section className="terminal-surface p-5 space-y-4 mb-6">
       {/* Header Bar */}
       <div
         className={`flex flex-wrap items-center justify-between gap-3 ${

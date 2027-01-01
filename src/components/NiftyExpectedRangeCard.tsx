@@ -13,6 +13,8 @@
 
 import React, { useMemo } from 'react';
 import { Target, Activity, TrendingUp, TrendingDown, Clock } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { LiveValue } from './terminal/LiveValue';
 
 export interface ExpectedRangeMove {
   move: number;
@@ -63,13 +65,16 @@ const RangeSection: React.FC<RangeSectionProps> = ({
   moveData,
   spot,
 }) => {
+  const reduced = useReducedMotion();
   const move = moveData?.move ?? 0;
   const lower = moveData?.lower ?? (spot > 0 && move > 0 ? spot - move : 0);
   const upper = moveData?.upper ?? (spot > 0 && move > 0 ? spot + move : 0);
   const movePct = moveData?.move_pct ?? (spot > 0 && move > 0 ? (move / spot) * 100 : 0);
 
+  const position = upper > lower ? Math.max(0, Math.min(1, (spot - lower) / (upper - lower))) : .5;
+  const delay = label === 'DAILY' ? 0 : label === 'WEEKLY' ? .05 : .1;
   return (
-    <div className="bg-gray-900/90 rounded-lg p-3.5 border border-gray-700/80 shadow-md hover:border-gray-600 transition-colors">
+    <motion.div initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .25, delay }} className="terminal-card bg-white/[0.03] rounded-lg p-3.5 border border-white/10 hover:border-white/20">
       {/* Top Header of Section */}
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
@@ -80,7 +85,7 @@ const RangeSection: React.FC<RangeSectionProps> = ({
         </div>
         <div className="text-right">
           <span className="text-xs font-mono font-bold text-yellow-300">
-            ± {fmt(move)}
+            ± <LiveValue value={move} format={v => fmt(v)} />
           </span>
           <span className="text-[10px] text-gray-400 font-mono ml-1.5">
             (±{movePct.toFixed(2)}%)
@@ -97,7 +102,7 @@ const RangeSection: React.FC<RangeSectionProps> = ({
             <TrendingDown className="h-3 w-3 text-rose-400" />
           </div>
           <div className="text-sm font-mono font-extrabold text-rose-400">
-            {fmt(lower)}
+            <LiveValue value={lower} format={v => fmt(v)} />
           </div>
         </div>
 
@@ -108,7 +113,7 @@ const RangeSection: React.FC<RangeSectionProps> = ({
             <TrendingUp className="h-3 w-3 text-emerald-400" />
           </div>
           <div className="text-sm font-mono font-extrabold text-emerald-400">
-            {fmt(upper)}
+            <LiveValue value={upper} format={v => fmt(v)} />
           </div>
         </div>
       </div>
@@ -117,15 +122,15 @@ const RangeSection: React.FC<RangeSectionProps> = ({
       <div className="mt-2.5">
         <div className="flex justify-between text-[9px] font-mono text-gray-400 mb-1">
           <span className="text-rose-400">-{movePct.toFixed(1)}%</span>
-          <span className="text-gray-400">Spot: {fmt(spot)}</span>
+          <span className="text-gray-400">Spot: <LiveValue value={spot} format={v => fmt(v)} /></span>
           <span className="text-emerald-400">+{movePct.toFixed(1)}%</span>
         </div>
-        <div className="relative h-1.5 w-full bg-gray-800 rounded-full overflow-hidden flex">
-          <div className="h-full w-1/2 bg-gradient-to-r from-rose-600/70 to-rose-500/40" />
-          <div className="h-full w-1/2 bg-gradient-to-r from-emerald-500/40 to-emerald-600/70" />
+        <div className="relative h-3 w-full flex items-center">
+          <div className="absolute inset-x-0 h-1.5 rounded-full bg-gray-800 overflow-hidden"><motion.div className="h-full w-full origin-left bg-gradient-to-r from-rose-500 to-emerald-400" initial={false} animate={{ scaleX: position }} transition={reduced ? { duration: 0 } : { type: 'spring', duration: .3, bounce: 0 }} /></div>
+          <motion.div className="absolute inset-0 pointer-events-none" initial={false} animate={{ x: `${position * 100}%` }} transition={reduced ? { duration: 0 } : { type: 'spring', duration: .3, bounce: 0 }}><span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-3 w-3 rounded-full border-2 border-slate-950 bg-white shadow-lg" /></motion.div>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 };
 
@@ -182,7 +187,7 @@ export const NiftyExpectedRangeCard: React.FC<NiftyExpectedRangeCardProps> = ({
   const currentVix = effectiveData?.vix ?? (vix && vix > 0 ? vix : null);
 
   return (
-    <div className="bg-gray-800 rounded-lg p-5 border border-purple-500/40 shadow-xl flex flex-col justify-between relative overflow-hidden">
+    <div className="terminal-surface terminal-card p-5 flex flex-col justify-between relative overflow-hidden">
       {/* Background Glow */}
       <div className="absolute -top-12 -right-12 w-44 h-44 bg-purple-600/10 rounded-full blur-2xl pointer-events-none" />
 
@@ -209,7 +214,7 @@ export const NiftyExpectedRangeCard: React.FC<NiftyExpectedRangeCardProps> = ({
             <div className="px-2.5 py-1 rounded bg-gray-900 border border-gray-700 text-xs font-mono">
               <span className="text-gray-400 text-[10px] mr-1 font-semibold">{selectedIndex} SPOT:</span>
               <span className="font-extrabold text-emerald-400">
-                {spot > 0 ? fmt(spot) : '—'}
+                <LiveValue value={spot > 0 ? spot : null} format={v => fmt(v)} />
               </span>
             </div>
 
@@ -218,7 +223,7 @@ export const NiftyExpectedRangeCard: React.FC<NiftyExpectedRangeCardProps> = ({
               <span className="h-2 w-2 rounded-full bg-amber-400 animate-pulse shadow-[0_0_6px_rgba(251,191,36,0.8)]" />
               <span className="text-amber-400 text-[10px] font-bold">INDIA VIX:</span>
               <span className="font-black text-amber-300">
-                {currentVix !== null ? currentVix.toFixed(2) : '—'}
+                <LiveValue value={currentVix} format={v => v.toFixed(2)} />
               </span>
             </div>
           </div>

@@ -26,6 +26,7 @@ export interface V4Decision {
   entry_intent?: {
     signal_id: string;
     rule: V4RuleId;
+    active_rules?: V4RuleId[];
     stop_spot?: number | null;
     target_spot?: number | null;
     net_credit?: number | null;

@@ -19,6 +19,7 @@
 
 import React, { useMemo, useState, useRef } from 'react';
 import { Activity } from 'lucide-react';
+import { PanelSkeleton } from './terminal/TerminalUI';
 
 // ─── Data types ──────────────────────────────────────────────────────────────
 
@@ -476,15 +477,12 @@ export const OIStrikeMonitor: React.FC<OIStrikeMonitorProps> = ({ data, selected
 
   if (!data || strikes.length === 0) {
     return (
-      <div className="bg-gray-800 rounded-xl border border-gray-700 p-5 mb-6 text-center">
+      <div className="terminal-surface p-5 mb-6 text-center">
         <div className="flex items-center justify-center gap-2 mb-2">
-          <Activity className="h-5 w-5 text-orange-400 animate-spin" />
+          <Activity className="h-5 w-5 text-orange-400" />
           <h3 className="text-sm font-semibold text-gray-300">Live Change in OI — ATM ± 5 Strikes</h3>
         </div>
-        <p className="text-gray-500 text-xs">
-          Waiting for initial market data to populate ATM strikes for{' '}
-          <span className="text-orange-400 font-semibold">{selectedIndex}</span>…
-        </p>
+        <PanelSkeleton label={`Waiting for ${selectedIndex} ATM strike observations`} />
       </div>
     );
   }
@@ -495,7 +493,7 @@ export const OIStrikeMonitor: React.FC<OIStrikeMonitorProps> = ({ data, selected
     : '—';
 
   return (
-    <div className="bg-gray-800 rounded-xl border border-gray-700 shadow-2xl mb-6 relative">
+    <div className="terminal-surface mb-6 relative">
       {/* Header bar */}
       <div className="flex items-center justify-between px-5 py-3 border-b border-gray-700 bg-gray-800/90 rounded-t-xl">
         <div className="flex items-center gap-2.5">

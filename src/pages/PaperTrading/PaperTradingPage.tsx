@@ -1,5 +1,8 @@
 import type { R03Basket } from '../../services/paperTradingApi';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { IndexSwitcher, PanelSkeleton } from '../../components/terminal/TerminalUI';
+import { LiveValue } from '../../components/terminal/LiveValue';
 import { io, Socket } from 'socket.io-client';
 import { SERVER_URL, buildApiUrl } from '../../context/AuthContext';
 import { loadPivotLevels } from '../../utils/storage';
@@ -121,6 +124,8 @@ const V4_RULE_LABELS: Record<string, string> = {
 };
 
 export const PaperTradingPage: React.FC = () => {
+  const reducedMotion = useReducedMotion();
+  const [signalDetailsOpen, setSignalDetailsOpen] = useState(true);
   const [selectedIndex, setSelectedIndex] = useState<string>('NIFTY');
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [config, setConfig] = useState<StrategyConfig | null>(null);
@@ -177,11 +182,12 @@ export const PaperTradingPage: React.FC = () => {
         setExecutionEvents(resExecutionLog.value.events || []);
       }
       if (resDashData.status === 'fulfilled' && resDashData.value?.success) {
+        const verifiedLevels = resDashData.value.oi_levels_basis === 'nse_day_change_oi' ? resDashData.value.oi_levels : null;
         setDashboardOiLevels({
-          r1: resDashData.value.current_max_ce ?? null,
-          r2: resDashData.value.current_second_ce ?? null,
-          s1: resDashData.value.current_max_pe ?? null,
-          s2: resDashData.value.current_second_pe ?? null,
+          r1: verifiedLevels?.r1 ?? null,
+          r2: verifiedLevels?.r2 ?? null,
+          s1: verifiedLevels?.s1 ?? null,
+          s2: verifiedLevels?.s2 ?? null,
         });
       }
     } catch (err) {
@@ -325,14 +331,10 @@ export const PaperTradingPage: React.FC = () => {
 
   // Resolve dashboard-equivalent Resistance (R1/R2) & Support (S1/S2) levels
   const chartLevels = useMemo(() => {
-    let r1: number | null = v4Levels?.r1 ?? dashboardOiLevels.r1 ?? null;
-    const r2: number | null = v4Levels?.r2 ?? dashboardOiLevels.r2 ?? null;
-    let s1: number | null = v4Levels?.s1 ?? dashboardOiLevels.s1 ?? null;
-    const s2: number | null = v4Levels?.s2 ?? dashboardOiLevels.s2 ?? null;
-
-    if (r1 != null && s1 != null && r1 < s1) {
-      [r1, s1] = [s1, r1];
-    }
+    const r1: number | null = dashboardOiLevels.r1 ?? null;
+    const r2: number | null = dashboardOiLevels.r2 ?? null;
+    const s1: number | null = dashboardOiLevels.s1 ?? null;
+    const s2: number | null = dashboardOiLevels.s2 ?? null;
 
     return {
       r1,
@@ -345,7 +347,7 @@ export const PaperTradingPage: React.FC = () => {
       userS1: typeof userPivotLevels.s1 === 'number' ? userPivotLevels.s1 : null,
       userS2: typeof userPivotLevels.s2 === 'number' ? userPivotLevels.s2 : null,
     };
-  }, [v4Levels, dashboardOiLevels, userPivotLevels]);
+  }, [dashboardOiLevels, userPivotLevels]);
 
   const emaLevelAnnotations = useMemo(() => {
     if (!showRsLevels) return {};
@@ -533,7 +535,7 @@ export const PaperTradingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 font-sans">
+    <div className="min-h-screen bg-transparent text-slate-100 p-4 sm:p-6 font-sans terminal-numbers">
       <div className="max-w-[1700px] mx-auto space-y-5">
 
         {/* ── Top Header & Global Controls ────────────────────────────────────── */}
@@ -608,7 +610,7 @@ export const PaperTradingPage: React.FC = () => {
                     setSelectedIndex(idx);
                     await sendPaperTradingControl('set_index', { index: idx });
                   }}
-                  className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                  className={`terminal-card p-3.5 rounded-xl border cursor-pointer ${action === 'ENTER' ? 'terminal-signal' : ''} ${
                     isCurrent
                       ? 'bg-slate-850/90 border-blue-500 shadow-lg shadow-blue-500/10 ring-1 ring-blue-500/50'
                       : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 hover:bg-slate-900/60'
@@ -633,9 +635,7 @@ export const PaperTradingPage: React.FC = () => {
                   <div className="space-y-1 text-xs">
                     <div className="flex justify-between items-baseline">
                       <span className="text-slate-400 text-[11px]">Spot Price:</span>
-                      <span className="font-mono font-bold text-white">
-                        ₹{eng?.spot_price ? eng.spot_price.toLocaleString() : '—'}
-                      </span>
+                      <LiveValue value={eng?.spot_price || null} format={value => `₹${value.toLocaleString('en-IN', {maximumFractionDigits:2})}`} className="font-bold text-white"/>
                     </div>
 
                     <div className="flex justify-between items-baseline">
@@ -708,25 +708,10 @@ export const PaperTradingPage: React.FC = () => {
         </div>
 
         {/* ── Subheader Controls Bar ─────────────────────────────────────────── */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/80 p-3 rounded-xl border border-slate-800 shadow-md">
-          <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 terminal-surface p-3">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs text-slate-400 font-semibold mr-1">Active Index:</span>
-            {INDICES.map((idx) => (
-              <button
-                key={idx}
-                onClick={async () => {
-                  setSelectedIndex(idx);
-                  await sendPaperTradingControl('set_index', { index: idx });
-                }}
-                className={`px-3 py-1 text-xs font-black rounded-lg transition-all ${
-                  selectedIndex === idx
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/25'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-                }`}
-              >
-                {idx}
-              </button>
-            ))}
+            <IndexSwitcher indices={INDICES} selected={selectedIndex} layoutId="paper-index" onSelect={idx => {setSelectedIndex(idx); void sendPaperTradingControl('set_index', {index: idx});}} />
           </div>
 
           <div className="flex items-center gap-2">
@@ -742,8 +727,8 @@ export const PaperTradingPage: React.FC = () => {
         </div>
 
         {/* ── V4 Rule Monitor Summary Cards ───────────────────────────────────── */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg space-y-2">
+        <motion.div initial={reducedMotion ? false : {opacity:0, y:8}} animate={{opacity:1,y:0}} transition={{duration:.25}} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="terminal-surface terminal-card p-4 space-y-2">
             <span className="text-xs text-slate-400 font-semibold">Latest V4 Action</span>
             <div className="text-xl font-black text-white">{v4Decision?.action || 'WAITING'}</div>
             <p className="text-[11px] text-slate-500">
@@ -751,7 +736,7 @@ export const PaperTradingPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg space-y-2">
+          <div className={`terminal-surface terminal-card p-4 space-y-2 ${v4Decision?.entry_intent || v4Decision?.diagnostics?.setups?.length ? 'terminal-signal' : ''}`}>
             <span className="text-xs text-slate-400 font-semibold">Matched Rule</span>
             <div className="text-sm font-black text-cyan-300">
               {v4Decision?.rule
@@ -765,31 +750,32 @@ export const PaperTradingPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg space-y-2">
-            <span className="text-xs text-slate-400 font-semibold">Confirmed OI Levels</span>
+          <div className="terminal-surface terminal-card p-4 space-y-2">
+            <span className="text-xs text-slate-400 font-semibold">Strategy reference levels</span>
             {v4Levels ? (
               <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs font-mono">
-                <span className="text-rose-300">R1: {v4Levels.r1 ?? '—'}</span>
-                <span className="text-rose-400">R2: {v4Levels.r2 ?? '—'}</span>
-                <span className="text-emerald-300">S1: {v4Levels.s1 ?? '—'}</span>
-                <span className="text-emerald-400">S2: {v4Levels.s2 ?? '—'}</span>
+                <span className="text-rose-300">R1: <LiveValue value={v4Levels.r1}/></span>
+                <span className="text-rose-400">R2: <LiveValue value={v4Levels.r2}/></span>
+                <span className="text-emerald-300">S1: <LiveValue value={v4Levels.s1}/></span>
+                <span className="text-emerald-400">S2: <LiveValue value={v4Levels.s2}/></span>
               </div>
             ) : (
               <p className="text-xs text-slate-500">Levels are warming up or unavailable.</p>
             )}
+            <p className="text-[11px] text-slate-500">A crossing can use the prior confirmed levels briefly; the chart shows the latest levels.</p>
           </div>
 
-          <div className="bg-cyan-950/30 border border-cyan-800/70 rounded-xl p-4 shadow-lg space-y-2">
+          <div className="terminal-surface terminal-card p-4 space-y-2">
             <span className="text-xs text-cyan-300 font-bold">Mode</span>
             <div className="text-sm font-black text-cyan-200">Signal + Paper Sim</div>
             <p className="text-[11px] text-cyan-100/70">
               V4 evaluates R01–R11 signals; PaperExecution simulates 20/20/40 fills locally.
             </p>
           </div>
-        </div>
+        </motion.div>
 
         {/* ── V4 Rule Decision Details ───────────────────────────────────────── */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="terminal-surface p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
               <h2 className="text-sm font-black text-white uppercase tracking-wider">
@@ -802,8 +788,8 @@ export const PaperTradingPage: React.FC = () => {
             </span>
           </div>
 
-          {v4Decision?.entry_intent ? (
-            <div className="rounded-lg border border-emerald-800 bg-emerald-950/30 p-4 space-y-2">
+          {!status ? <PanelSkeleton label="Waiting for strategy snapshot" /> : v4Decision?.entry_intent ? (
+            <div className="terminal-signal rounded-lg border border-emerald-800 bg-emerald-950/30 p-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-black text-emerald-300">
                   Entry signal · {v4Decision.entry_intent.rule}
@@ -815,7 +801,9 @@ export const PaperTradingPage: React.FC = () => {
               <p className="text-xs text-slate-300">
                 {V4_RULE_LABELS[v4Decision.entry_intent.rule] || 'V4 entry rule'}
               </p>
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-mono text-slate-400">
+              <button type="button" aria-expanded={signalDetailsOpen} onClick={() => setSignalDetailsOpen(!signalDetailsOpen)} className="text-xs text-emerald-300 hover:text-white">{signalDetailsOpen ? 'Hide signal details' : 'Show signal details'}</button>
+              <AnimatePresence initial={false}>{signalDetailsOpen && <motion.div key="signal-details" initial={reducedMotion ? false : {opacity:0,y:-4}} animate={{opacity:1,y:0}} exit={reducedMotion ? {} : {opacity:0,y:-4}} transition={{duration:.18}}>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-mono tabular-nums text-slate-400">
                 <span>Spot stop: {v4Decision.entry_intent.stop_spot ?? '—'}</span>
                 <span>Spot target: {v4Decision.entry_intent.target_spot ?? '—'}</span>
                 {v4Decision.entry_intent.net_credit != null && (
@@ -828,12 +816,14 @@ export const PaperTradingPage: React.FC = () => {
                   <span>Hedge offset: ±{v4Decision.entry_intent.hedge_strike_offset} strikes{v4Decision.entry_intent.strike_step != null ? ` (step ${v4Decision.entry_intent.strike_step})` : ''}</span>
                 )}
                 <span>Signal ID: {v4Decision.entry_intent.signal_id}</span>
+                <span>Confirming rules: {v4Decision.entry_intent.active_rules?.join(', ') || v4Decision.entry_intent.rule}</span>
               </div>
               {v4Decision.entry_intent.legs?.map((leg, i) => (
                 <p key={i} className="text-xs font-mono text-slate-300">
                   {leg.transaction} {leg.strike} {leg.side} · {leg.expiry} · ₹{leg.planned_price.toFixed(2)}
                 </p>
               ))}
+              </motion.div>}</AnimatePresence>
             </div>
           ) : (
             <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4 space-y-2">
@@ -873,7 +863,7 @@ export const PaperTradingPage: React.FC = () => {
 
         {/* ── 20/20/40 Staged Paper Execution Ledger ─────────────────────────── */}
         {status?.paper_execution && (
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <div className="terminal-surface p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
               <div>
                 <h2 className="text-sm font-black text-white uppercase tracking-wider">
@@ -931,7 +921,7 @@ export const PaperTradingPage: React.FC = () => {
         )}
 
         {/* ── Durable paper execution audit trail ─────────────────────────── */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="terminal-surface p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
               <h2 className="text-sm font-black text-white uppercase tracking-wider">Paper Trade Audit Log · {selectedIndex}</h2>
@@ -996,7 +986,7 @@ export const PaperTradingPage: React.FC = () => {
         </div>
 
         {/* ── Authoritative 9 EMA & Candlestick Stream Diagnostic Panel ──────── */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="terminal-surface p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-blue-400" />
@@ -1260,7 +1250,7 @@ export const PaperTradingPage: React.FC = () => {
         </div>
 
         {/* ── Latest V4 Decision Telemetry ──────────────────────────────────── */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="terminal-surface p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between border-b border-slate-800 pb-3 gap-2">
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-cyan-400" />

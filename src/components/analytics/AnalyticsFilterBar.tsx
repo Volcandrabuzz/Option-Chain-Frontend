@@ -1,5 +1,7 @@
 import React from 'react';
 import { RefreshCw, Clock, Calendar, SlidersHorizontal } from 'lucide-react';
+import { IndexSwitcher } from '../terminal/TerminalUI';
+import { LiveValue } from '../terminal/LiveValue';
 
 interface AnalyticsFilterBarProps {
   indices: string[];
@@ -42,38 +44,22 @@ export const AnalyticsFilterBar: React.FC<AnalyticsFilterBarProps> = ({
   onRefresh,
 }) => {
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 shadow-lg mb-4 text-slate-200">
+    <div className="terminal-surface p-3 mb-4 text-slate-200">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Left Section: Underlying & Expiry */}
         <div className="flex flex-wrap items-center gap-3">
           {/* Index Selector */}
           <div className="flex items-center gap-1.5 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800">
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Index:</span>
-            <div className="flex items-center gap-1">
-              {indices.map((idx) => (
-                <button
-                  key={idx}
-                  onClick={() => onSelectIndex(idx)}
-                  className={`px-2.5 py-1 text-xs font-bold rounded transition-all ${
-                    selectedIndex === idx
-                      ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-                  }`}
-                >
-                  {idx}
-                </button>
-              ))}
-            </div>
+            <IndexSwitcher indices={indices} selected={selectedIndex} onSelect={onSelectIndex} layoutId="analytics-index" />
           </div>
 
           {/* Live Spot Price & ATM Indicator */}
           {typeof spotPrice === 'number' && spotPrice > 0 && (
-            <div className="flex items-center gap-2 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800 shadow-sm animate-pulse">
+            <div className="flex items-center gap-2 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800 shadow-sm">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
               <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Spot:</span>
-              <span className="text-xs sm:text-sm font-black text-emerald-300 font-mono">
-                ₹{spotPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
+              <LiveValue key={selectedIndex} value={spotPrice} format={value => `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} className="text-xs sm:text-sm font-black text-emerald-300" />
               {atmStrike && (
                 <span className="text-[10px] font-bold text-yellow-400 bg-yellow-500/20 px-1.5 py-0.5 rounded border border-yellow-500/30">
                   ATM {atmStrike}

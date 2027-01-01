@@ -1,5 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { AllStrikesResponse } from '../../services/analyticsApi';
+import { LiveValue } from '../terminal/LiveValue';
+import { PanelSkeleton } from '../terminal/TerminalUI';
 import {
   Search,
   ArrowUpDown,
@@ -130,11 +132,7 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
 
   if (isLoading && !data) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[400px] bg-slate-900 border border-slate-800 rounded-xl p-8">
-        <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-slate-300 font-semibold text-sm">Ingesting All Strike Option Chain from NSE...</p>
-        <p className="text-slate-500 text-xs mt-1">Processing Black-Scholes Greeks, OI distribution & Max Pain</p>
-      </div>
+      <div className="terminal-surface min-h-[400px]"><PanelSkeleton label="Loading option chain observations" /></div>
     );
   }
 
@@ -151,10 +149,10 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
       {/* ================= Institutional Summary Dashboard ================= */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
         {/* Spot & ATM */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 shadow-md">
+        <div className="terminal-surface terminal-card p-3">
           <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Spot / ATM</div>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-lg font-black text-white">{formatPrice(data.spot_price)}</span>
+            <LiveValue value={data.spot_price} format={formatPrice} className="text-lg font-black text-white" />
             <span className="text-xs font-bold text-blue-400 bg-blue-950/70 border border-blue-800 px-1.5 py-0.5 rounded">
               ATM {data.atm_strike}
             </span>
@@ -167,7 +165,7 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
         </div>
 
         {/* Total OI & PCR */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 shadow-md">
+        <div className="terminal-surface terminal-card p-3">
           <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Total OI & PCR</div>
           <div className="flex items-baseline gap-2 mt-1">
             <span className="text-base font-bold text-slate-200">PCR: {data.pcr_oi.toFixed(2)}</span>
@@ -180,13 +178,13 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
             </span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1 flex justify-between">
-            <span className="text-emerald-400">CE: {formatNumber(data.total_ce_oi)}</span>
-            <span className="text-rose-400">PE: {formatNumber(data.total_pe_oi)}</span>
+            <span className="text-emerald-400">CE: <LiveValue value={data.total_ce_oi} format={formatNumber}/></span>
+            <span className="text-rose-400">PE: <LiveValue value={data.total_pe_oi} format={formatNumber}/></span>
           </div>
         </div>
 
         {/* Total Traded Volume */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 shadow-md">
+        <div className="terminal-surface terminal-card p-3">
           <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Total Volume</div>
           <div className="text-base font-bold text-slate-200 mt-1">
             {formatNumber(data.total_ce_volume + data.total_pe_volume)}
@@ -198,7 +196,7 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
         </div>
 
         {/* Max Pain Strike */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 shadow-md">
+        <div className="terminal-surface terminal-card p-3">
           <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Max Pain</div>
           <div className="flex items-baseline gap-2 mt-1">
             <span className="text-lg font-black text-amber-400">{data.max_pain || 'N/A'}</span>
@@ -212,7 +210,7 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
         </div>
 
         {/* Max Open Interest Strikes */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 shadow-md">
+        <div className="terminal-surface terminal-card p-3">
           <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Highest OI Strikes</div>
           <div className="text-xs font-bold text-slate-200 mt-1 flex items-center justify-between">
             <span className="text-emerald-400 flex items-center gap-1">
@@ -222,11 +220,11 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
               <Award className="w-3 h-3" /> PE {data.highest_pe_oi_strike || '—'}
             </span>
           </div>
-          <div className="text-[10px] text-slate-400 mt-1">Key Resistance & Support</div>
+          <div className="text-[10px] text-slate-400 mt-1">Across all strikes · total OI</div>
         </div>
 
         {/* Max Change in OI Strikes */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 shadow-md">
+        <div className="terminal-surface terminal-card p-3">
           <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Max OI Change</div>
           <div className="text-xs font-bold text-slate-200 mt-1 flex items-center justify-between">
             <span className="text-emerald-400 flex items-center gap-1">
@@ -236,7 +234,7 @@ export const AllStrikesTable: React.FC<AllStrikesTableProps> = ({
               <Flame className="w-3 h-3" /> PE {data.highest_pe_chg_oi_strike || '—'}
             </span>
           </div>
-          <div className="text-[10px] text-slate-400 mt-1">Active Writing / Build-up</div>
+          <div className="text-[10px] text-slate-400 mt-1">Across all strikes · day change in OI</div>
         </div>
       </div>
 

@@ -21,6 +21,7 @@
 
 import React, { useState, useRef } from 'react';
 import { Layers, Activity, IndianRupee } from 'lucide-react';
+import { LiveValue } from './terminal/LiveValue';
 
 // ─── Data Types ──────────────────────────────────────────────────────────────
 
@@ -250,9 +251,7 @@ const BarValue: React.FC<BarValueProps> = ({ data, isCurrency = false }) => {
 
   return (
     <div className="flex items-center space-x-1.5 justify-end h-5">
-      <span className="text-xs sm:text-[13px] font-mono font-bold text-gray-200 tracking-tight truncate">
-        {absPct > 0 ? `${absPct.toFixed(1)}%` : formatVal(Math.abs(diff), isCurrency)}
-      </span>
+      <LiveValue value={absPct > 0 ? pct : diff} format={value => absPct > 0 ? `${Math.abs(value).toFixed(1)}%` : formatVal(Math.abs(value), isCurrency)} className="text-xs sm:text-[13px] font-bold text-gray-200 tracking-tight truncate" />
       <span className={`text-xs sm:text-[13px] font-black ${
         isPositive ? 'text-green-400' : isNegative ? 'text-red-400' : 'text-gray-500'
       }`}>
@@ -371,7 +370,7 @@ const DualBarChart: React.FC<DualBarChartProps> = ({
 
   return (
     <div
-      className="bg-gray-800 rounded-lg p-4 border border-gray-700 shadow-xl flex flex-col relative"
+      className="terminal-surface terminal-card p-4 flex flex-col relative"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >

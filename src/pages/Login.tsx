@@ -21,7 +21,7 @@ const Login: React.FC = () => {
     const result = await login(email, password);
 
     if (result.success) {
-      navigate('/', { replace: true });
+      navigate('/app', { replace: true });
     } else {
       setError(result.message);
     }

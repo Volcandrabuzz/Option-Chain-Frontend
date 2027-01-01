@@ -29,7 +29,7 @@ const Register: React.FC = () => {
     const result = await register(name, email, password);
 
     if (result.success) {
-      navigate('/', { replace: true });
+      navigate('/app', { replace: true });
     } else {
       setError(result.message);
     }
